@@ -218,9 +218,9 @@ NARRATIVE_NIM_MODELS = [
 ]
 
 RAG_LENSES = [
-    ("historical_epoch_rag", "Evaluate structural continuity and resolution across historical epochs up to the present."),
-    ("resonance_balance_rag", "Evaluate how balance, load ratio, and stability shape current operational health."),
-    ("end_user_guidance_rag", "Explain what the measured state means in plain, thorough guidance for the end user.")
+    ("historical_epoch_rag", "Trace the parallel historical timeline event and evaluate structural continuity and resolution up to the present."),
+    ("resonance_balance_rag", "Reason from the calculated relationship between execution stability, systemic health, gap, and friction-to-protocol balance."),
+    ("end_user_guidance_rag", "Map the reasoned findings directly into a practical resolution path for the subject.")
 ]
 
 
@@ -285,56 +285,83 @@ def strip_forbidden_terms_and_digits(text):
     return cleaned
 
 
-def describe_metrics_qualitatively(tti, shi, delta, ratio, entropy):
+def describe_metrics_qualitatively(tti, shi, delta, ratio, entropy, mapped_bottlenecks=None, mapped_protocols=None):
     """
-    Translates numeric results into qualitative meanings so end-user text
-    maps reasoning strictly to what the numbers mean without exposing digits.
+    Reasons directly from the calculated numbers and mapped friction/protocol data
+    to map what each state means and how they point to a resolution, without fixed buckets.
     """
-    if tti >= 90.0:
-        tti_meaning = "exceptionally high technical integrity and resilient execution"
-    elif tti >= 75.0:
-        tti_meaning = "solid technical integrity with manageable operational strain"
-    elif tti >= 50.0:
-        tti_meaning = "moderate technical integrity facing noticeable friction pressure"
-    else:
-        tti_meaning = "strained technical integrity requiring immediate structural stabilization"
+    mapped_bottlenecks = mapped_bottlenecks or []
+    mapped_protocols = mapped_protocols or []
 
-    if shi >= 92.0:
-        shi_meaning = "near-peak systemic health and strong underlying coherence"
-    elif shi >= 75.0:
-        shi_meaning = "healthy systemic balance with steady recovery capacity"
-    elif shi >= 50.0:
-        shi_meaning = "guarded systemic health under active stress"
+    # Relative comparison between SHI and TTI drives the diagnostic reasoning
+    health_vs_execution = shi - tti
+    if health_vs_execution > 0:
+        gap_reason = (
+            "systemic foundation is stronger than immediate execution pace, meaning the resolution "
+            "lies in clearing active delivery friction so day-to-day execution catches up to underlying capacity"
+        )
+    elif health_vs_execution < 0:
+        gap_reason = (
+            "immediate execution is outpacing underlying systemic support, meaning the resolution "
+            "requires reinforcing structural resilience so rapid movement does not strain the core"
+        )
     else:
-        shi_meaning = "fragile systemic health requiring focused restoration"
+        gap_reason = (
+            "day-to-day execution and underlying systemic health are evenly matched, meaning resolution "
+            "depends on sustaining coordinated rhythm across both layers together"
+        )
 
-    if delta <= 8.0:
-        delta_meaning = "tight alignment between day-to-day execution and overall systemic health"
-    elif delta <= 20.0:
-        delta_meaning = "a noticeable gap between systemic health and current execution stability"
+    # Proportional balance between active frictions and protective protocols
+    if ratio > 1.0:
+        balance_reason = (
+            "active friction points outnumber protective protocols, pointing to a resolution centered on "
+            "consolidating countermeasures and eliminating compounding bottlenecks first"
+        )
+    elif ratio < 1.0:
+        balance_reason = (
+            "protective protocols outnumber active friction points, pointing to a resolution focused on "
+            "directing existing safeguards toward the sharpest remaining pressure points"
+        )
     else:
-        delta_meaning = "a wide divergence between systemic health and execution stability that calls for disciplined realignment"
+        balance_reason = (
+            "friction points and protective protocols are in one-to-one parity, pointing to a resolution "
+            "that pairs each specific vulnerability with a dedicated stabilizing action"
+        )
 
-    if ratio <= 0.65:
-        ratio_meaning = "a favorable balance where protective countermeasures outweigh active bottlenecks"
-    elif ratio <= 1.25:
-        ratio_meaning = "a contested balance where active bottlenecks closely match protective measures"
-    else:
-        ratio_meaning = "a heavy bottleneck load relative to protective capacity"
+    # Dispersion pressure from s_node informs coordination structure
+    dispersion_reason = (
+        "structural dispersion across the subject's components indicates how tightly coupled actions must be "
+        "so fixes in one area do not create unintended side effects elsewhere"
+    )
 
-    if entropy <= 1.5:
-        entropy_meaning = "low structural dispersion and predictable behavior"
-    elif entropy <= 2.0:
-        entropy_meaning = "moderate structural dispersion across moving parts"
-    else:
-        entropy_meaning = "elevated structural dispersion demanding clearer coordination"
+    tti_meaning = (
+        f"execution stability reflects how friction and complexity weigh against deployment momentum, "
+        f"where {gap_reason}"
+    )
+    shi_meaning = (
+        f"systemic health captures underlying structural resilience relative to localized resistance, "
+        f"indicating that {balance_reason}"
+    )
+    delta_meaning = (
+        f"the spread between systemic health and execution stability shows that {gap_reason}"
+    )
+    ratio_meaning = (
+        f"the balance between mapped frictions and protective measures shows that {balance_reason}"
+    )
+    entropy_meaning = dispersion_reason
+
+    resolution_map = (
+        f"To resolve the state of the subject, address {gap_reason}; simultaneously, because {balance_reason}, "
+        f"align protective measures directly with the active frictions while accounting for {dispersion_reason}."
+    )
 
     return {
         "tti_meaning": tti_meaning,
         "shi_meaning": shi_meaning,
         "delta_meaning": delta_meaning,
         "ratio_meaning": ratio_meaning,
-        "entropy_meaning": entropy_meaning
+        "entropy_meaning": entropy_meaning,
+        "resolution_map": resolution_map
     }
 
 
@@ -473,7 +500,9 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
         solved["shi"],
         solved["delta"],
         solved["stoichiometric_ratio"],
-        solved["node_entropy_index"]
+        solved["node_entropy_index"],
+        mapped_bottlenecks=mapped_bottlenecks,
+        mapped_protocols=mapped_protocols
     )
 
     return {
@@ -533,27 +562,31 @@ def build_rag_context_packet(node, session_id, calculated_metrics):
 
 def run_epoch_analysis(nim_client, node, calculated_metrics, rag_packet):
     primary_vector = calculated_metrics["mapped_bottlenecks_obj"][0]
+    primary_protocol = calculated_metrics["mapped_protocols_obj"][0]
     meanings = calculated_metrics["qualitative_meanings"]
+    parallel_event = primary_vector["historical_era"]
 
     epoch_prompt = f"""
-    Examine the historical arc from 528 AD to the present day for "{node}".
-    Primary structural friction theme: {primary_vector['domain']} ({primary_vector['power']}), historically echoed in {primary_vector['historical_era']}.
-    Calculated meaning of current state:
-    - Technical execution state: {meanings['tti_meaning']}
-    - Overall system health state: {meanings['shi_meaning']}
-    - Alignment gap meaning: {meanings['delta_meaning']}
-    - Load-to-protection meaning: {meanings['ratio_meaning']}
-    - Structural dispersion meaning: {meanings['entropy_meaning']}
+    Examine the parallel timeline event "{parallel_event}" (within the 528 AD to present arc) for "{node}".
+    Primary friction focus: {primary_vector['domain']} ({primary_vector['power']}).
+    Primary stabilizing focus: {primary_protocol['domain']} ({primary_protocol['power']}).
+    Reasoned meanings from the data:
+    - Execution meaning: {meanings['tti_meaning']}
+    - Systemic health meaning: {meanings['shi_meaning']}
+    - Alignment spread meaning: {meanings['delta_meaning']}
+    - Balance meaning: {meanings['ratio_meaning']}
+    - Resolution path: {meanings['resolution_map']}
 
     CRITICAL RULES FOR TEXT:
+    - Explicitly name the parallel timeline event "{parallel_event}" in historical_parallel.
     - Do NOT mention Nvidia, Nemotron, Parakeet, NIM, or any digits/numbers in your written text.
-    - Explain only what the calculated states mean for "{node}".
+    - Reason with the data to map a clear resolution.
 
     Return strictly valid JSON:
     {{
-      "historical_parallel": "concise historical parallel across eras up to today without digits",
-      "era_resolution": "thorough paragraph explaining how past eras resolved or struggled with this structural friction",
-      "modern_resolution": "thorough paragraph explaining how modern coordinated governance resolves it based on the calculated state meanings"
+      "historical_parallel": "concise statement naming {parallel_event} and its parallel to {node} without digits",
+      "era_resolution": "thorough paragraph reasoning through {parallel_event} and how historical pressures were resolved or left unresolved",
+      "modern_resolution": "thorough paragraph reasoning from the calculated meanings to map a concrete resolution for {node}"
     }}
     """
 
@@ -562,7 +595,7 @@ def run_epoch_analysis(nim_client, node, calculated_metrics, rag_packet):
             completion = nim_client.chat.completions.create(
                 model=model_id,
                 messages=[
-                    {"role": "system", "content": "You analyze historical arcs and map calculated operational meanings into clear prose. Output JSON only."},
+                    {"role": "system", "content": "You trace parallel timeline events from historical eras to the present and reason with data to map resolutions. Output JSON only."},
                     {"role": "user", "content": epoch_prompt}
                 ],
                 response_format={"type": "json_object"},
@@ -578,32 +611,35 @@ def run_epoch_analysis(nim_client, node, calculated_metrics, rag_packet):
 
 def query_rag_instance(nim_client, model_name, lens_name, lens_directive, rag_packet):
     meanings = rag_packet["qualitative_state_meanings"]
+    parallel_event = rag_packet["primary_vector"]["historical_era"]
     prompt = f"""
     Subject: "{rag_packet['node']}"
+    Parallel Timeline Event: {parallel_event}
     Lens: {lens_name} — {lens_directive}
-    Primary Friction Theme: {rag_packet['primary_vector']['domain']} ({rag_packet['primary_vector']['power']})
+    Primary Friction Focus: {rag_packet['primary_vector']['domain']} ({rag_packet['primary_vector']['power']})
     Primary Protective Focus: {rag_packet['primary_protocol']['domain']} ({rag_packet['primary_protocol']['power']})
-    Meaning of calculated metrics:
-    - Execution integrity meaning: {meanings['tti_meaning']}
+    Reasoned state meanings:
+    - Execution meaning: {meanings['tti_meaning']}
     - Systemic health meaning: {meanings['shi_meaning']}
-    - Alignment gap meaning: {meanings['delta_meaning']}
-    - Load balance meaning: {meanings['ratio_meaning']}
-    - Structural dispersion meaning: {meanings['entropy_meaning']}
+    - Alignment spread meaning: {meanings['delta_meaning']}
+    - Balance meaning: {meanings['ratio_meaning']}
+    - Dispersion meaning: {meanings['entropy_meaning']}
+    - Mapped resolution reasoning: {meanings['resolution_map']}
 
     STRICT RULES:
     - Never mention Nvidia, Nemotron, Parakeet, NIM, or any digits/numbers in the text.
-    - Base every point strictly on what the calculated states mean for "{rag_packet['node']}".
+    - Reason with the data to map a resolution for "{rag_packet['node']}".
 
     Return strictly valid JSON:
     {{
-      "modern_resolution": "detailed paragraph grounded in what the calculated results mean",
-      "protocol": "detailed multi-paragraph guidance for the end user explaining how to act on these meanings"
+      "modern_resolution": "detailed paragraph reasoning from the state meanings to map a resolution",
+      "protocol": "detailed multi-paragraph guidance for the end user mapping step-by-step resolution from the data"
     }}
     """
     completion = nim_client.chat.completions.create(
         model=model_name,
         messages=[
-            {"role": "system", "content": "You translate calculated system meanings into clear guidance for end users. Output JSON only."},
+            {"role": "system", "content": "You reason from system state meanings to map clear resolutions for end users. Output JSON only."},
             {"role": "user", "content": prompt}
         ],
         response_format={"type": "json_object"},
@@ -617,28 +653,30 @@ def run_end_user_narratives(nim_client, node, calculated_metrics):
     meanings = calculated_metrics["qualitative_meanings"]
     primary_vector = calculated_metrics["mapped_bottlenecks_obj"][0]
     primary_protocol = calculated_metrics["mapped_protocols_obj"][0]
+    parallel_event = primary_vector["historical_era"]
 
     prompt = f"""
     Write three thorough, well-crafted paragraphs for an end user exploring "{node}".
-    Base your reasoning strictly on what the calculated results mean:
-    - Execution integrity means: {meanings['tti_meaning']}
-    - Systemic health means: {meanings['shi_meaning']}
-    - Alignment gap means: {meanings['delta_meaning']}
-    - Friction-to-protection balance means: {meanings['ratio_meaning']}
-    - Structural dispersion means: {meanings['entropy_meaning']}
-    - Key friction area: {primary_vector['domain']} ({primary_vector['power']})
+    Reference the parallel timeline event "{parallel_event}" and reason directly from what the calculated results mean to map a resolution:
+    - Execution meaning: {meanings['tti_meaning']}
+    - Systemic health meaning: {meanings['shi_meaning']}
+    - Alignment spread meaning: {meanings['delta_meaning']}
+    - Friction-to-protection balance meaning: {meanings['ratio_meaning']}
+    - Structural dispersion meaning: {meanings['entropy_meaning']}
+    - Mapped resolution logic: {meanings['resolution_map']}
+    - Key friction focus: {primary_vector['domain']} ({primary_vector['power']})
     - Key stabilizing focus: {primary_protocol['domain']} ({primary_protocol['power']})
 
     STRICT RULES:
     - Never write digits or numbers in the paragraphs.
     - Never mention Nvidia, Nemotron, Parakeet, NIM, or internal model names.
-    - Only explain what the calculated results mean and how they guide decisions for "{node}".
+    - Reason with the data to map a concrete resolution for "{node}".
 
     Return strictly valid JSON:
     {{
       "subject_overview": "long detailed paragraph explaining what the calculated results mean for {node}",
-      "historical_and_modern_contrast": "long detailed paragraph contrasting historical patterns with the calculated modern state",
-      "action_protocol": "long detailed paragraph guiding concrete next steps from the calculated meanings"
+      "historical_and_modern_contrast": "long detailed paragraph contrasting {parallel_event} with the reasoned modern state",
+      "action_protocol": "long detailed paragraph mapping a concrete resolution from the data for {node}"
     }}
     """
 
@@ -648,7 +686,7 @@ def run_end_user_narratives(nim_client, node, calculated_metrics):
             completion = nim_client.chat.completions.create(
                 model=model_id,
                 messages=[
-                    {"role": "system", "content": "You write clear, insightful paragraphs for end users using only qualitative meanings of calculated results. Output JSON only."},
+                    {"role": "system", "content": "You write clear, insightful paragraphs for end users using qualitative meanings and data-driven resolution mapping. Output JSON only."},
                     {"role": "user", "content": prompt}
                 ],
                 response_format={"type": "json_object"},
@@ -667,6 +705,7 @@ def synthesize_detailed_report(node, session_id, calculated_metrics, epoch_data,
     meanings = calculated_metrics["qualitative_meanings"]
     primary_vector = calculated_metrics["mapped_bottlenecks_obj"][0]
     primary_protocol = calculated_metrics["mapped_protocols_obj"][0]
+    parallel_event = primary_vector["historical_era"]
     anchor = select_dynamic_prophetic_anchor(node, modern["tti"], modern["shi"], modern["delta"])
 
     raw_parallel = epoch_data.get("historical_parallel", "") if isinstance(epoch_data, dict) else ""
@@ -691,23 +730,30 @@ def synthesize_detailed_report(node, session_id, calculated_metrics, epoch_data,
             if isinstance(val, str) and val.strip():
                 extra_paragraphs.append(strip_forbidden_terms_and_digits(val))
 
-    best_parallel = strip_forbidden_terms_and_digits(raw_parallel) or strip_forbidden_terms_and_digits(
-        f"Historical arc from early governance eras to the present for {node}, centered on {primary_vector['domain']}"
-    )
+    cleaned_parallel = strip_forbidden_terms_and_digits(raw_parallel)
+    cleaned_event = strip_forbidden_terms_and_digits(parallel_event)
+    if cleaned_parallel and cleaned_event.lower() in cleaned_parallel.lower():
+        best_parallel = cleaned_parallel
+    elif cleaned_parallel:
+        best_parallel = f"Parallel Timeline Event: {cleaned_event} — {cleaned_parallel}"
+    else:
+        best_parallel = strip_forbidden_terms_and_digits(
+            f"Parallel Timeline Event: {parallel_event}, mirroring structural dynamics in {primary_vector['domain']} for {node}"
+        )
 
     best_era_res = strip_forbidden_terms_and_digits(raw_era_res) or strip_forbidden_terms_and_digits(
-        f"Across historical eras, pressures in {primary_vector['domain']} ({primary_vector['power']}) often compounded when responses arrived late or remained isolated from broader institutional health."
+        f"During {parallel_event}, pressures around {primary_vector['domain']} ({primary_vector['power']}) shaped outcomes according to whether institutional response matched the scale of friction."
     )
 
     best_modern_res = strip_forbidden_terms_and_digits(raw_modern_res) or strip_forbidden_terms_and_digits(
-        f"For {node}, the calculated results point to {meanings['tti_meaning']}, alongside {meanings['shi_meaning']}. "
-        f"The relationship between them reflects {meanings['delta_meaning']}, shaped by {meanings['ratio_meaning']} and {meanings['entropy_meaning']}."
+        f"For {node}, reasoning from the data shows that {meanings['tti_meaning']} and {meanings['shi_meaning']}. "
+        f"Because {meanings['delta_meaning']} with {meanings['ratio_meaning']} and {meanings['entropy_meaning']}, "
+        f"the mapped resolution is: {meanings['resolution_map']}"
     )
 
     core_protocol = strip_forbidden_terms_and_digits(raw_protocol) or strip_forbidden_terms_and_digits(
-        f"Focus first on {primary_vector['domain']} where friction can disrupt momentum, while reinforcing {primary_protocol['domain']}. "
-        f"Because the current balance shows {meanings['ratio_meaning']} and {meanings['entropy_meaning']}, prioritize clear ownership, "
-        f"steady execution, and alignment between daily work and long-term health for {node}."
+        f"Mapped resolution for {node}: {meanings['resolution_map']} "
+        f"Concentrate remediation on {primary_vector['domain']} while strengthening {primary_protocol['domain']}."
     )
 
     if extra_paragraphs:
@@ -716,8 +762,7 @@ def synthesize_detailed_report(node, session_id, calculated_metrics, epoch_data,
         final_protocol = core_protocol
 
     clean_context = strip_forbidden_terms_and_digits(
-        f"Guided by {anchor['reference']}, this anchor underscores steady wisdom and alignment for {node}, "
-        f"matching {meanings['shi_meaning']} and {meanings['tti_meaning']}."
+        f"Guided by {anchor['reference']}, this anchor reinforces disciplined resolution for {node} across {parallel_event}."
     )
 
     return {
