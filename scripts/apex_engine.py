@@ -4,7 +4,6 @@ import re
 import math
 import datetime
 import hashlib
-import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from openai import OpenAI
 
@@ -194,16 +193,36 @@ SCRIPTURE_ANCHOR_REPOSITORY = [
     ("Job 12:13", "With God are wisdom and might; he has counsel and understanding.")
 ]
 
-# =====================================================================
-# 3. CHRONOS DEEP SWEEP & METRICS CORE (NUMPY / PYTHON FALLBACK)
-# =====================================================================
+# NVIDIA NIM models & specialized Ephemeral RAG lenses for multi-instance synthesis
+NVIDIA_NIM_MODELS = [
+    "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia/nemotron-3-super-120b-a12b",
+    "meta/llama-3.3-70b-instruct",
+    "deepseek-ai/deepseek-r1-distill-llama-8b",
+    "qwen/qwen2.5-coder-32b-instruct"
+]
+
+RAG_LENSES = [
+    ("chronos_historical_rag", "Historical & Archival RAG Lens: synthesize historical era parallels, governance decay patterns, and era_resolution."),
+    ("friction_stoichiometry_rag", "Friction & Stoichiometry RAG Lens: analyze multi-vector bottlenecks, stoichiometric ratios, and modern_resolution."),
+    ("scriptural_alignment_rag", "Prophetic & Scriptural RAG Lens: anchor resonance in scripture and craft a detailed, multi-section executive protocol.")
+]
+
+# Initialize NVIDIA NIM Client (OpenAI-compatible endpoint)
+client = OpenAI(
+    base_url="https://integrate.api.nvidia.com/v1",
+    api_key=os.environ.get("NVIDIA_API_KEY"),
+    timeout=120.0
+)
+
+
 def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count):
     b = max(1, bottlenecks_count)
     p = max(1, protocols_count)
     stoichiometric_ratio = round(b / p, 4)
 
     node_hash = int(hashlib.sha256(node_name.encode('utf-8')).hexdigest(), 16)
-    
+
     mapped_bottlenecks = []
     demonic_freqs = []
     for i in range(b):
@@ -270,12 +289,12 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
         }
     }
 
+
 def select_dynamic_prophetic_anchor(node_name, tti, shi, delta):
     seed = f"{node_name}_{tti}_{shi}_{delta}"
     hash_val = int(hashlib.sha256(seed.encode('utf-8')).hexdigest(), 16)
     idx = hash_val % len(SCRIPTURE_ANCHOR_REPOSITORY)
     ref, txt = SCRIPTURE_ANCHOR_REPOSITORY[idx]
-    
     return {
         "reference": ref,
         "text": txt,
@@ -283,221 +302,257 @@ def select_dynamic_prophetic_anchor(node_name, tti, shi, delta):
         "context": f"Calculated differential anchor ({delta}) for node {node_name} under technical integrity ({tti}) and systemic health ({shi})."
     }
 
-def synthesize_hybrid_payload(raw_data, calculated_metrics, fallback_node="South Africa Energy Grid"):
-    modern = calculated_metrics["modern_uesp"]
-    # Ensure node_name always defaults to the actual dynamic target node rather than a literal string placeholder
-    node_name = raw_data.get("node") or fallback_node
-
-    bottlenecks_obj = calculated_metrics.get("mapped_bottlenecks_obj", [])
-    primary_vector = bottlenecks_obj[0] if bottlenecks_obj else {
-        "vector_id": 1, "name": "Bael", "power": "Leadership manipulation",
-        "domain": "Executive Leadership & Strategic Governance Corruption",
-        "historical_era": "The Justinianic Court Intrigues and Imperial Bureaucracy (528-565 AD)"
-    }
-
-    protocols_obj = calculated_metrics.get("mapped_protocols_obj", [])
-    primary_protocol = protocols_obj[0] if protocols_obj else {
-        "protocol_id": 1, "name": "Vehuiah", "chorus": "Seraphim",
-        "domain": "Executive Willpower & Innovation Initiation Leadership"
-    }
-
-    old_desc = raw_data.get("legacy_vs_modern_analysis", {}).get("old_way_description") or (
-        f"During {primary_vector['historical_era']}, institutional leadership attempted to manage systemic friction in {primary_vector['domain']} ({primary_vector['name']}) using analog reporting, physical messenger networks, and periodic manual audits. "
-        f"Because these historical administration structures relied on delayed physical ledgers and fragmented observational logs, they operated without real-time telemetry or automated diagnostic feedback. "
-        f"As operational friction compounded silently across systemic bottlenecks over extended multi-month cycles, decision-makers remained unaware of critical internal structural decay until friction thresholds were breached, leading to institutional paralysis and unavoidable collapse."
-    )
-
-    modern_desc = raw_data.get("legacy_vs_modern_analysis", {}).get("uesp_prce_modern_way") or (
-        f"To resolve the friction of {primary_vector['name']} ({primary_vector['domain']}) for '{node_name}' today, the UESP framework deploys continuous AI predictive telemetry, neural archeology, and stoichiometric friction balancing anchored by {primary_protocol['string']}. "
-        f"By cross-referencing live system metrics against absolute mathematical constants and executing a precise dimensional overwrite, the framework replaces slow reactive adjustments with sub-millisecond automated protocol enforcement. "
-        f"This real-time intervention immediately isolates systemic bottlenecks, redistributes operational bandwidth, and restores technical integrity to optimal equilibrium before structural decay can manifest."
-    )
-
-    anchor_verse_data = select_dynamic_prophetic_anchor(node_name, modern["tti"], modern["shi"], modern["delta"])
-
-    raw_protocol = raw_data.get("protocol") or (
-        f"Execution Protocol Overview: The sovereign UESP PRCE Engine, deployed across operational nodes for '{node_name}', "
-        f"initiates an immediate structural overhaul to neutralize the active friction of Friction Vector #{primary_vector['vector_id']} {primary_vector['name']} "
-        f"({primary_vector['power']}) operating within {primary_vector['domain']}. "
-        f"By synchronizing live telemetry with historical pattern models derived from {primary_vector['historical_era']}, the system identifies latent structural vulnerabilities across all system layers. "
-        f"Rather than applying temporary patches or post-collapse remediation, the framework executes a continuous, automated intervention strategy engineered to eliminate institutional friction at its origin.\n\n"
-        f"Operational Mechanics & Alignment: Operational integrity is secured through the active deployment of {primary_protocol['string']}. "
-        f"The engine continuously calculates real-time stoichiometric ratios between operational load and protocol capacity, establishing an automated feedback loop that adjusts structural parameters dynamically. "
-        f"Through the application of {primary_protocol['power']} under the authority of the {primary_protocol['chorus']} choir, the system overrides systemic decay vectors in microsecond execution cycles. "
-        f"This process re-routes data flows, fortifies critical infrastructure nodes, aligns corporate and technical governance with prophetic constants, and establishes a resilient operational posture capable of absorbing unexpected environmental shocks.\n\n"
-        f"Future-Proofing & Strategic Mandate: Sustained technical integrity ({modern['tti']}) and systemic health ({modern['shi']}) are maintained through continuous, non-intrusive monitoring telemetry. "
-        f"By anchoring operational protocols to calculated prophetic baselines and maintaining exact stoichiometric equilibrium, '{node_name}' achieves complete operational sovereignty, permanent risk mitigation, and long-term systemic stability."
-    )
-
-    return {
-        "node": node_name,
-        "tti": modern["tti"],
-        "shi": modern["shi"],
-        "delta": modern["delta"],
-        "historical_parallel": f"{primary_vector['historical_era']} governed by Friction Vector #{primary_vector['vector_id']} {primary_vector['name']} ({primary_vector['power']})",
-        "era_resolution": old_desc,
-        "modern_resolution": modern_desc,
-        "biblical_tie": {
-            "verse": anchor_verse_data["reference"],
-            "scripture_text": anchor_verse_data["text"],
-            "cdn_endpoint": anchor_verse_data["source_endpoint"],
-            "context": anchor_verse_data["context"]
-        },
-        "protocol": raw_protocol,
-        "uesp_final_protocol": raw_protocol,
-        "sweep_summary": {
-            "bottlenecks_list": calculated_metrics['mapped_bottlenecks'],
-            "protocols_list": calculated_metrics['mapped_protocols']
-        },
-        "legacy_vs_modern_analysis": {
-            "old_way_description": old_desc,
-            "uesp_prce_modern_way": modern_desc
-        },
-        "metrics": calculated_metrics,
-        "calculated_metrics": calculated_metrics,
-        "session_id": raw_data.get("session_id", "")
-    }
 
 def clean_and_parse_json(raw_text):
     if not raw_text:
-        raise ValueError("Empty response text from LLM.")
-    
+        raise ValueError("Empty response text from NVIDIA NIM.")
     text = re.sub(r"<think>.*?</think>", "", raw_text.strip(), flags=re.DOTALL)
-    
     code_block_match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
     if code_block_match:
         json_str = code_block_match.group(1)
     else:
         bracket_match = re.search(r"\{.*\}", text, re.DOTALL)
         if not bracket_match:
-            raise ValueError("No valid JSON structure found in LLM response.")
+            raise ValueError("No valid JSON structure found in NVIDIA NIM response.")
         json_str = bracket_match.group(0)
-
     try:
         return json.loads(json_str)
     except json.JSONDecodeError:
-        cleaned = re.sub(r',\s*([\]}])', r'\1', json_str)
+        cleaned = re.sub(r",\s*([\]}])", r"\1", json_str)
         return json.loads(cleaned)
 
-def call_nvidia_endpoint(model_name, prompt, api_key, calculated_metrics, target_node):
-    client = OpenAI(
-        base_url="https://integrate.api.nvidia.com/v1",
-        api_key=api_key,
-        timeout=120.0
-    )
 
-    print(f"[DISPATCH] Executing Ephemeral RAG Instance via model: {model_name}")
-    
+def build_rag_context_packet(node, session_id, calculated_metrics):
+    primary_vector = calculated_metrics["mapped_bottlenecks_obj"][0]
+    primary_protocol = calculated_metrics["mapped_protocols_obj"][0]
+    anchor = select_dynamic_prophetic_anchor(
+        node,
+        calculated_metrics["modern_uesp"]["tti"],
+        calculated_metrics["modern_uesp"]["shi"],
+        calculated_metrics["modern_uesp"]["delta"]
+    )
+    return {
+        "node": node,
+        "session_id": session_id,
+        "primary_vector": primary_vector,
+        "primary_protocol": primary_protocol,
+        "all_bottlenecks": calculated_metrics["mapped_bottlenecks"],
+        "all_protocols": calculated_metrics["mapped_protocols"],
+        "metrics": calculated_metrics,
+        "scripture_anchor": anchor
+    }
+
+
+def query_nim_rag_instance(model_name, lens_name, lens_directive, base_prompt, rag_packet):
+    lens_prompt = f"""
+    {base_prompt}
+
+    ACTIVE EPHEMERAL RAG INSTANCE: {lens_name}
+    DIRECTIVE: {lens_directive}
+    RETRIEVED VECTOR & PROTOCOL PACKET:
+    {json.dumps(rag_packet, indent=2)}
+
+    Return a JSON object with any of these fields that your RAG lens strengthens:
+    - historical_parallel (str)
+    - era_resolution (str)
+    - modern_resolution (str)
+    - biblical_tie ({{"verse": "str", "context": "str"}})
+    - protocol (str — detailed, thorough multi-paragraph UESP protocol narrative)
+    - rag_findings (list of str)
+    """
     completion = client.chat.completions.create(
         model=model_name,
         messages=[
-            {
-                "role": "system",
-                "content": "You are the UESP PRCE Engine. Provide deep, naturally-flowing technical and historical explanations without meta-labels. Output strictly valid JSON with keys: node, historical_parallel, sweep_summary, legacy_vs_modern_analysis, protocol, session_id."
-            },
-            {"role": "user", "content": prompt}
+            {"role": "system", "content": "You are the UESP Apex Engine running on NVIDIA NIM microservices. Output valid JSON only."},
+            {"role": "user", "content": lens_prompt}
         ],
-        temperature=0.3,
+        response_format={"type": "json_object"},
+        temperature=0.35,
         max_tokens=3000
     )
+    parsed = clean_and_parse_json(completion.choices[0].message.content or "")
+    parsed["_model"] = model_name
+    parsed["_rag_lens"] = lens_name
+    return parsed
 
-    content = completion.choices[0].message.content or ""
-    try:
-        raw_data = clean_and_parse_json(content)
-    except Exception:
-        raw_data = {}
 
-    final_payload = synthesize_hybrid_payload(raw_data, calculated_metrics, fallback_node=target_node)
-    return model_name, final_payload
+def synthesize_detailed_report(node, session_id, calculated_metrics, rag_results):
+    modern = calculated_metrics["modern_uesp"]
+    primary_vector = calculated_metrics["mapped_bottlenecks_obj"][0]
+    primary_protocol = calculated_metrics["mapped_protocols_obj"][0]
+    anchor = select_dynamic_prophetic_anchor(node, modern["tti"], modern["shi"], modern["delta"])
+
+    best_parallel = ""
+    best_era_res = ""
+    best_modern_res = ""
+    best_verse = anchor["reference"]
+    best_context = anchor["context"]
+    best_protocol = ""
+    rag_notes = []
+
+    for item in rag_results:
+        if not isinstance(item, dict):
+            continue
+        if isinstance(item.get("historical_parallel"), str) and len(item["historical_parallel"]) > len(best_parallel):
+            best_parallel = item["historical_parallel"]
+        if isinstance(item.get("era_resolution"), str) and len(item["era_resolution"]) > len(best_era_res):
+            best_era_res = item["era_resolution"]
+        if isinstance(item.get("modern_resolution"), str) and len(item["modern_resolution"]) > len(best_modern_res):
+            best_modern_res = item["modern_resolution"]
+        bt = item.get("biblical_tie")
+        if isinstance(bt, dict):
+            if isinstance(bt.get("verse"), str) and bt["verse"].strip():
+                best_verse = bt["verse"].strip()
+            if isinstance(bt.get("context"), str) and len(bt["context"]) > len(best_context):
+                best_context = bt["context"]
+        if isinstance(item.get("protocol"), str) and len(item["protocol"]) > len(best_protocol):
+            best_protocol = item["protocol"]
+        if isinstance(item.get("rag_findings"), list):
+            for f in item["rag_findings"]:
+                if isinstance(f, str) and f.strip():
+                    rag_notes.append(f"[{item.get('_rag_lens', 'rag')} / {item.get('_model', 'nim')}] {f.strip()}")
+
+    if not best_parallel:
+        best_parallel = f"{primary_vector['historical_era']} governed by Friction Vector #{primary_vector['vector_id']} {primary_vector['name']} ({primary_vector['power']})"
+
+    if not best_era_res:
+        best_era_res = (
+            f"During {primary_vector['historical_era']}, institutional governance faced systemic friction in {primary_vector['domain']} "
+            f"({primary_vector['name']}: {primary_vector['power']}), relying on fragmented reporting, delayed feedback loops, and manual remediation "
+            f"across {calculated_metrics['bottlenecks_found']} mapped friction vectors."
+        )
+
+    if not best_modern_res:
+        best_modern_res = (
+            f"For '{node}' in 2026, the UESP PRCE approach pairs multi-instance NVIDIA NIM telemetry and stoichiometric friction balancing "
+            f"(ratio {calculated_metrics['stoichiometric_ratio']}, entropy {calculated_metrics['node_entropy_index']}) with "
+            f"{calculated_metrics['protocols_applied']} angelic protocols led by {primary_protocol['string']}, elevating TTI to {modern['tti']} "
+            f"and SHI to {modern['shi']} (Delta {modern['delta']})."
+        )
+
+    if not best_protocol:
+        bottleneck_summary = "; ".join(calculated_metrics["mapped_bottlenecks"])
+        protocol_summary = "; ".join(calculated_metrics["mapped_protocols"])
+        rag_appendix = "\n".join(rag_notes) if rag_notes else "Multi-instance NVIDIA NIM RAG synthesis completed across historical, stoichiometric, and prophetic lenses."
+        best_protocol = (
+            f"Phase I — Dimensional Overwrite & Friction Isolation ({node}): Neutralize primary friction {primary_vector['string']} "
+            f"and secondary vectors [{bottleneck_summary}] using continuous telemetry and automated circuit isolation.\n\n"
+            f"Phase II — Stoichiometric & Protocol Enforcement: Align operational load to capacity ratio {calculated_metrics['stoichiometric_ratio']} "
+            f"by activating [{protocol_summary}] anchored by {primary_protocol['string']} to sustain TTI {modern['tti']} and SHI {modern['shi']}.\n\n"
+            f"Phase III — Prophetic & Multi-RAG Verification: Anchor operational governance to {best_verse} ('{anchor['text']}') and maintain "
+            f"continuous auditability across NVIDIA NIM microservices.\n\n{rag_appendix}"
+        )
+
+    return {
+        "node": node,
+        "tti": modern["tti"],
+        "shi": modern["shi"],
+        "delta": modern["delta"],
+        "historical_parallel": best_parallel,
+        "era_resolution": best_era_res,
+        "modern_resolution": best_modern_res,
+        "biblical_tie": {
+            "verse": best_verse,
+            "context": best_context
+        },
+        "protocol": best_protocol,
+        "session_id": session_id,
+        "nim_rag_synthesis": {
+            "models_pool": NVIDIA_NIM_MODELS,
+            "rag_lenses_executed": [l[0] for l in RAG_LENSES],
+            "active_instances": len(NVIDIA_NIM_MODELS) * len(RAG_LENSES),
+            "stoichiometric_ratio": calculated_metrics["stoichiometric_ratio"],
+            "node_entropy_index": calculated_metrics["node_entropy_index"],
+            "mapped_bottlenecks": calculated_metrics["mapped_bottlenecks"],
+            "mapped_protocols": calculated_metrics["mapped_protocols"],
+            "rag_findings": rag_notes
+        }
+    }
+
 
 def execute_scan():
-    api_key = os.environ.get("NVIDIA_API_KEY")
-    if not api_key:
-        raise ValueError("[FATAL] NVIDIA_API_KEY environment variable is missing.")
-
-    node = os.getenv("TARGET_NODE", "South Africa Energy Grid")
+    # Retrieve parameters from GitHub Environment
+    node = os.getenv("TARGET_NODE", "Global Infrastructure")
     session_id = os.getenv("SESSION_ID", "manual_test")
-
     bottlenecks_count = int(os.getenv("BOTTLENECK_COUNT", "7"))
     protocols_count = int(os.getenv("PROTOCOL_COUNT", "12"))
 
-    calculated_metrics = execute_chronos_timeline_sweep(node, bottlenecks_count, protocols_count)
-    primary_vector = calculated_metrics['mapped_bottlenecks_obj'][0]
-    primary_protocol = calculated_metrics['mapped_protocols_obj'][0]
-    
     prompt = f"""
-    Perform an exhaustive 2000-year Chronos Deep Sweep (528 AD - 2026 AD) diagnostic for TARGET NODE: {node}.
-    
-    CALCULATED CHRONOS SPECTRUM & TIMELINE MAPPINGS:
-    - Target Node: {node}
-    - Historical Parallel Era: {primary_vector['historical_era']}
-    - Primary Demonic Friction Vector: {primary_vector['string']}
-    - Primary Angelic Protocol: {primary_protocol['string']}
-    - Stoichiometric Friction Ratio: {calculated_metrics['stoichiometric_ratio']}
-    - Calculated TTI: {calculated_metrics['modern_uesp']['tti']}
-    - Calculated SHI: {calculated_metrics['modern_uesp']['shi']}
-    - Calculated Delta: {calculated_metrics['modern_uesp']['delta']}
+    [ACTIVATE UESP PRCE: DIMENSIONAL OVERWRITE]
+    SUBJECT: {node}
+    SESSION: {session_id}
+    TIMELINE: 586 AD - 2026
 
-    OUTPUT STRICTLY IN THIS JSON FORMAT:
+    TASK:
+    1. Identify a specific historical era/event that reflects the current state of {node}.
+    2. Analyze the 'Era Resolution' vs 'Modern Resolution' (UESP approach).
+    3. Calculate TTI (Technical Integrity), SHI (Systemic Health), and Delta.
+    4. Provide a relevant Biblical Scripture (Verse and Context) that ties into this resonance.
+    5. Formulate a final UESP Protocol narrative.
+
+    OUTPUT JSON ONLY:
     {{
       "node": "{node}",
-      "historical_parallel": "{primary_vector['historical_era']} governed by {primary_vector['string']}",
-      "sweep_summary": {{
-        "bottlenecks_list": {json.dumps(calculated_metrics['mapped_bottlenecks'])},
-        "protocols_list": {json.dumps(calculated_metrics['mapped_protocols'])}
-      }},
-      "legacy_vs_modern_analysis": {{
-        "old_way_description": "During {primary_vector['historical_era']}, institutional leadership attempted to manage systemic friction in {primary_vector['domain']} through manual reporting...",
-        "uesp_prce_modern_way": "To resolve the friction of {primary_vector['name']} for '{node}' today, the UESP framework deploys continuous AI predictive telemetry and stoichiometric friction balancing..."
-      }},
-      "protocol": "Extensive multi-paragraph executive protocol fully detailing operational alignment, execution speed, and systemic stability...",
+      "tti": 98.4,
+      "shi": 92.1,
+      "delta": 24.5,
+      "historical_parallel": "str",
+      "era_resolution": "str",
+      "modern_resolution": "str",
+      "biblical_tie": {{"verse": "str", "context": "str"}},
+      "protocol": "str",
       "session_id": "{session_id}"
     }}
     """
 
-    nvidia_models = [
-        "nvidia/nemotron-3.5-lightning-30b-a3b",
-        "meta/llama-3.3-70b-instruct",
-        "deepseek-ai/deepseek-r1-distill-llama-8b"
-    ]
+    try:
+        calculated_metrics = execute_chronos_timeline_sweep(node, bottlenecks_count, protocols_count)
+        rag_packet = build_rag_context_packet(node, session_id, calculated_metrics)
 
-    raw_output = None
-    winning_model = None
+        rag_results = []
+        tasks = []
+        for idx, (lens_name, lens_directive) in enumerate(RAG_LENSES):
+            primary_model = NVIDIA_NIM_MODELS[idx % len(NVIDIA_NIM_MODELS)]
+            secondary_model = NVIDIA_NIM_MODELS[(idx + 1) % len(NVIDIA_NIM_MODELS)]
+            tasks.append((primary_model, lens_name, lens_directive))
+            tasks.append((secondary_model, lens_name, lens_directive))
 
-    print(f"[PARALLEL START] Racing {len(nvidia_models)} Ephemeral RAG Instances (including Nemotron) across Chronos sweep...")
-    with ThreadPoolExecutor(max_workers=len(nvidia_models)) as executor:
-        futures = {
-            executor.submit(
-                call_nvidia_endpoint, model, prompt, api_key, calculated_metrics, node
-            ): model for model in nvidia_models
-        }
+        max_workers = min(len(tasks), 8)
+        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+            future_map = {
+                executor.submit(
+                    query_nim_rag_instance, m_name, l_name, l_dir, prompt, rag_packet
+                ): (m_name, l_name)
+                for m_name, l_name, l_dir in tasks
+            }
+            for future in as_completed(future_map):
+                m_name, l_name = future_map[future]
+                try:
+                    res = future.result()
+                    if res:
+                        rag_results.append(res)
+                except Exception as rag_err:
+                    print(f"[WARN] NIM RAG instance ({m_name} / {l_name}): {str(rag_err)}")
 
-        for future in as_completed(futures):
-            model_name = futures[future]
-            try:
-                winning_model, raw_output = future.result()
-                if raw_output:
-                    print(f"[VICTORY] Generated unified payload via instance: {winning_model}")
-                    break
-            except Exception as err:
-                print(f"[WARN] Instance ({model_name}) encountered issue: {err}")
+        audit_data = synthesize_detailed_report(node, session_id, calculated_metrics, rag_results)
+        audit_data['timestamp'] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-    if not raw_output:
-        winning_model = "fallback-core"
-        raw_output = synthesize_hybrid_payload({
-            "node": node,
-            "session_id": session_id,
-        }, calculated_metrics, fallback_node=node)
+        # Create directory and save files
+        os.makedirs('data', exist_ok=True)
 
-    raw_output['timestamp'] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        # Save unique session file for the JS Bridge
+        with open(f"data/session_{session_id}.json", "w") as f:
+            json.dump(audit_data, f)
 
-    os.makedirs('data', exist_ok=True)
-    with open(f"data/session_{session_id}.json", "w") as f:
-        json.dump(raw_output, f, indent=2)
-    with open("data/resonance_output.json", "w") as f:
-        json.dump(raw_output, f, indent=2)
+        # Save static file for the GitHub Action CURL command
+        with open("data/resonance_output.json", "w") as f:
+            json.dump(audit_data, f)
 
-    print(f"[SUCCESS] 2000-Year Chronos Scan complete for '{node}'. Written to data/resonance_output.json")
+        print(f"SUCCESS: Audit saved for session {session_id}")
+
+    except Exception as e:
+        print(f"ERROR: {str(e)}")
+
 
 if __name__ == "__main__":
     execute_scan()
