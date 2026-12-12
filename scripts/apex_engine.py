@@ -4,6 +4,7 @@ import re
 import math
 import datetime
 import hashlib
+import requests
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from openai import OpenAI
 
@@ -197,14 +198,16 @@ SCRIPTURE_ANCHOR_REPOSITORY = [
 # 3. NIM MICROSERVICES MODEL POOLS (INTERNAL ENGINE USE ONLY)
 # =====================================================================
 EQUATION_NIM_MODELS = [
-    "nvidia/nemotron-3-super-120b-a12b",
     "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia/nemotron-3-super-vl-120b-a12b",
+    "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "nvidia/nemotron-3-super-120b-a12b",
     "meta/llama-3.3-70b-instruct"
 ]
 
 EPOCH_NIM_MODELS = [
-    "nvidia/nemotron-3-super-120b-a12b",
-    "nvidia/nemotron-3.5-lightning-30b-a3b"
+    "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia/nemotron-3-super-120b-a12b"
 ]
 
 NARRATIVE_NIM_MODELS = [
@@ -222,12 +225,25 @@ RAG_LENSES = [
 
 
 def get_nim_client():
-    api_key = os.environ.get("NVIDIA_API_KEY", "")
+    api_key = os.environ.get("NVIDIA_API_KEY") or os.environ.get("GROQ_API_KEY") or ""
     return OpenAI(
         base_url=os.getenv("NVIDIA_NIM_BASE_URL", "https://integrate.api.nvidia.com/v1"),
         api_key=api_key or "missing-key",
         timeout=120.0
     )
+
+
+def resolve_geo_node():
+    geo_key = "28f432dfb230488fa80a425c7ee60cdb"
+    node_id = "GAUTENG_PRIMARY_NODE"
+    try:
+        g_res = requests.get(f"https://api.geoapify.com/v1/ipinfo?apiKey={geo_key}", timeout=10)
+        if g_res.status_code == 200:
+            g = g_res.json()
+            node_id = f"{g.get('city', {}).get('name', 'KEMPTON_PARK')}_{g.get('country', {}).get('iso_code', 'SA')}".upper()
+    except Exception:
+        pass
+    return node_id
 
 
 def clean_and_parse_json(raw_text):
@@ -342,73 +358,86 @@ def deterministic_fallback_equations(node_name, bottlenecks_count, protocols_cou
         "shi": shi,
         "delta": delta,
         "stoichiometric_ratio": stoichiometric_ratio,
-        "node_entropy_index": round(s_node, 3)
+        "node_entropy_index": round(s_node, 3),
+        "friction_level": "Medium",
+        "bottleneck_type": "Systemic friction balance",
+        "diagnostic_assessment": ""
     }
 
 
-def execute_nim_equations(nim_client, node_name, bottlenecks_count, protocols_count, demonic_freqs, angelic_freqs, s_node):
+def execute_nim_equations(nim_client, node_name, bottlenecks_count, protocols_count, demonic_freqs, angelic_freqs, s_node, node_id="GAUTENG_PRIMARY_NODE"):
     """
-    Delegates equation evaluation to an NVIDIA NIM microservices model,
-    falling back cleanly to deterministic calculation if needed.
+    Executes the subject-specific SHI and TTI calculation mandate on NVIDIA NIM models,
+    pairing subject-specific friction/alignment ratios with the mapped vector frequencies.
     """
     b = max(1, bottlenecks_count)
     p = max(1, protocols_count)
     fallback = deterministic_fallback_equations(node_name, b, p, demonic_freqs, angelic_freqs, s_node)
 
-    eq_prompt = f"""
-    Evaluate the following quantitative system equations for subject "{node_name}":
-    - Active friction vector count (b): {b}
-    - Active protocol count (p): {p}
-    - Friction frequency list: {demonic_freqs}
-    - Protocol frequency list: {angelic_freqs}
-    - Dispersion index (s): {round(s_node, 4)}
+    system_instruction = f"""
+    ROLE: UESP 33° PRCE GLOBAL STRATEGIC AUDITOR.
+    SUBJECT_INSERTION: {node_name}
+    NODE_ID: {node_id}
 
-    Compute:
-    1. stoichiometric_ratio = round(b / p, 4)
-    2. node_entropy_index = round(s, 3)
-    3. tti = round(clamp(100.0 - ((stoichiometric_ratio * s * (1.85 + mean(friction_freqs)/100.0)) * pi), 15.00, 99.95), 2)
-    4. shi = round(clamp(90.0 + (((1.0 - stoichiometric_ratio * 0.12) * (0.95 + mean(protocol_freqs)/600.0)) * 9.99), 20.00, 99.99), 2)
-    5. delta = round(abs(tti - shi), 2)
+    CALCULATION PROTOCOL:
+    You must calculate SHI and TTI based on the specific friction of the SUBJECT.
 
-    Return strictly valid JSON:
+    1. IDENTIFY FRICTIONS: Analyze bottlenecks, regulatory filters, and systemic resistance inherent to "{node_name}".
+    2. SHI CALCULATION: (0.0 to 100.0)
+       SHI = (Global Infrastructure Readiness - Localized Subject Friction) / Systemic Resilience.
+    3. TTI CALCULATION: (0.0 to 100.0)
+       TTI = (Deployment Velocity / Subject Complexity) * Real-Time Alignment.
+
+    Additional structural context:
+    - Friction count: {b}, Protocol count: {p}, Stoichiometric ratio: {fallback["stoichiometric_ratio"]}, Dispersion index: {fallback["node_entropy_index"]}.
+
+    DISPATCH MANDATE:
+    - Dispatch skills from the Global Spectrum (Creative, Technical, Operational, Labor, Intellectual).
+    - Map resolutions to Global Industry Avenues.
+
+    OUTPUT FORMAT (STRICT JSON):
     {{
-      "stoichiometric_ratio": float,
-      "node_entropy_index": float,
-      "tti": float,
-      "shi": float,
-      "delta": float
+        "shi": float,
+        "tti": float,
+        "subject": "{node_name}",
+        "metrics": {{
+            "friction_level": "High/Medium/Low",
+            "bottleneck_type": "string"
+        }},
+        "assessment": "ANALYSIS: [Bottleneck Breakdown]. RESOLUTION: [Protocol Deployment]. DISPATCH: [Skills] -> [Global Avenues].",
+        "node": "{node_id}"
     }}
     """
 
-    for model_id in EQUATION_NIM_MODELS:
+    for model_name in EQUATION_NIM_MODELS:
         try:
             completion = nim_client.chat.completions.create(
-                model=model_id,
-                messages=[
-                    {"role": "system", "content": "You are a precision numerical equation solver on NVIDIA NIM. Return accurate JSON floats only."},
-                    {"role": "user", "content": eq_prompt}
-                ],
+                model=model_name,
+                messages=[{"role": "system", "content": system_instruction}],
                 response_format={"type": "json_object"},
-                temperature=0.0,
-                max_tokens=400
+                temperature=0.1
             )
-            parsed = clean_and_parse_json(completion.choices[0].message.content or "")
-            tti_val = round(max(15.00, min(99.95, float(parsed["tti"]))), 2)
-            shi_val = round(max(20.00, min(99.99, float(parsed["shi"]))), 2)
+            output = clean_and_parse_json(completion.choices[0].message.content or "")
+            tti_val = round(max(0.0, min(100.0, float(output.get("tti", fallback["tti"])))), 2)
+            shi_val = round(max(0.0, min(100.0, float(output.get("shi", fallback["shi"])))), 2)
             delta_val = round(abs(tti_val - shi_val), 2)
-            ratio_val = round(float(parsed.get("stoichiometric_ratio", fallback["stoichiometric_ratio"])), 4)
-            entropy_val = round(float(parsed.get("node_entropy_index", fallback["node_entropy_index"])), 3)
+            metrics_obj = output.get("metrics", {}) if isinstance(output.get("metrics"), dict) else {}
             return {
                 "tti": tti_val,
                 "shi": shi_val,
                 "delta": delta_val,
-                "stoichiometric_ratio": ratio_val,
-                "node_entropy_index": entropy_val,
-                "solver_model": model_id
+                "stoichiometric_ratio": fallback["stoichiometric_ratio"],
+                "node_entropy_index": fallback["node_entropy_index"],
+                "friction_level": metrics_obj.get("friction_level", "Medium"),
+                "bottleneck_type": metrics_obj.get("bottleneck_type", "Subject-specific friction"),
+                "diagnostic_assessment": output.get("assessment", ""),
+                "resolved_node": output.get("node", node_id),
+                "solver_model": model_name
             }
         except Exception as err:
-            print(f"[WARN] Equation NIM model ({model_id}): {str(err)}")
+            print(f"[WARN] Equation NIM model ({model_name}): {str(err)}")
 
+    fallback["resolved_node"] = node_id
     fallback["solver_model"] = "deterministic_fallback"
     return fallback
 
@@ -452,9 +481,10 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
         })
 
     s_node = 1.05 + ((node_hash % 1400) / 1000.0)
+    node_id = resolve_geo_node()
     client_to_use = nim_client or get_nim_client()
     solved = execute_nim_equations(
-        client_to_use, node_name, b, p, demonic_freqs, angelic_freqs, s_node
+        client_to_use, node_name, b, p, demonic_freqs, angelic_freqs, s_node, node_id=node_id
     )
 
     meanings = describe_metrics_qualitatively(
@@ -471,6 +501,10 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
         "stoichiometric_ratio": solved["stoichiometric_ratio"],
         "node_entropy_index": solved["node_entropy_index"],
         "equation_solver_model": solved["solver_model"],
+        "friction_level": solved["friction_level"],
+        "bottleneck_type": solved["bottleneck_type"],
+        "diagnostic_assessment": solved["diagnostic_assessment"],
+        "resolved_node": solved["resolved_node"],
         "qualitative_meanings": meanings,
         "mapped_bottlenecks": [mb["string"] for mb in mapped_bottlenecks],
         "mapped_bottlenecks_obj": mapped_bottlenecks,
@@ -606,6 +640,7 @@ def run_end_user_narratives(nim_client, node, calculated_metrics):
     meanings = calculated_metrics["qualitative_meanings"]
     primary_vector = calculated_metrics["mapped_bottlenecks_obj"][0]
     primary_protocol = calculated_metrics["mapped_protocols_obj"][0]
+    diagnostic_hint = strip_forbidden_terms_and_digits(calculated_metrics.get("diagnostic_assessment", ""))
 
     prompt = f"""
     Write three thorough, well-crafted paragraphs for an end user exploring "{node}".
@@ -617,6 +652,7 @@ def run_end_user_narratives(nim_client, node, calculated_metrics):
     - Structural dispersion means: {meanings['entropy_meaning']}
     - Key friction area: {primary_vector['domain']} ({primary_vector['power']})
     - Key stabilizing focus: {primary_protocol['domain']} ({primary_protocol['power']})
+    - Strategic diagnostic context: {diagnostic_hint}
 
     STRICT RULES:
     - Never write digits or numbers in the paragraphs.
