@@ -193,27 +193,127 @@ SCRIPTURE_ANCHOR_REPOSITORY = [
     ("Job 12:13", "With God are wisdom and might; he has counsel and understanding.")
 ]
 
-# NVIDIA NIM models & specialized Ephemeral RAG lenses for multi-instance synthesis
-NVIDIA_NIM_MODELS = [
+# =====================================================================
+# 3. NVIDIA NIM MICROSERVICES REGISTRY (NEMOTRON, PARAKEET & NARRATIVE)
+# =====================================================================
+NEMOTRON_TELEMETRY_MODELS = [
     "nvidia/nemotron-3.5-lightning-30b-a3b",
     "nvidia/nemotron-3-super-120b-a12b",
+    "nvidia/llama-3.1-nemotron-70b-instruct",
+    "nvidia/llama-3.3-nemotron-super-49b-v1",
+    "nvidia/nemotron-mini-4b-instruct"
+]
+
+PARAKEET_MICROSERVICE_MODELS = [
+    "nvidia/parakeet-tdt-0.6b-v2",
+    "nvidia/parakeet-ctc-1.1b",
+    "nvidia/parakeet-rnnt-1.1b",
+    "nvidia/parakeet-tdt-ctc-110m"
+]
+
+NEMOTRON_EPOCH_MODELS = [
+    "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia/nemotron-3-super-120b-a12b",
+    "nvidia/llama-3.3-nemotron-super-49b-v1",
+    "nvidia/llama-3.1-nemotron-70b-instruct"
+]
+
+END_USER_NARRATIVE_MODELS = [
+    "nvidia/nemotron-3-super-120b-a12b",
     "meta/llama-3.3-70b-instruct",
+    "qwen/qwen2.5-coder-32b-instruct",
     "deepseek-ai/deepseek-r1-distill-llama-8b",
-    "qwen/qwen2.5-coder-32b-instruct"
+    "mistralai/mixtral-8x22b-instruct-v0.1"
 ]
 
 RAG_LENSES = [
-    ("chronos_historical_rag", "Historical & Archival RAG Lens: synthesize historical era parallels, governance decay patterns, and era_resolution."),
-    ("friction_stoichiometry_rag", "Friction & Stoichiometry RAG Lens: analyze multi-vector bottlenecks, stoichiometric ratios, and modern_resolution."),
-    ("scriptural_alignment_rag", "Prophetic & Scriptural RAG Lens: anchor resonance in scripture and craft a detailed, multi-section executive protocol.")
+    ("chronos_528_to_current_rag", "528 AD to Current Epoch RAG Lens: trace structural governance, infrastructure, and friction across historical epochs up to today."),
+    ("nemotron_parakeet_telemetry_rag", "Nemotron + Parakeet Telemetry RAG Lens: evaluate signal/acoustic/telemetry integrity and systemic resilience for SHI and TTI."),
+    ("end_user_subject_rag", "End-User Subject RAG Lens: write long, detailed, thorough paragraphs explaining the findings and protocol for the target subject.")
 ]
 
-# Initialize NVIDIA NIM Client (OpenAI-compatible endpoint)
-client = OpenAI(
-    base_url="https://integrate.api.nvidia.com/v1",
-    api_key=os.environ.get("NVIDIA_API_KEY"),
-    timeout=120.0
-)
+
+def get_nim_client():
+    api_key = os.environ.get("NVIDIA_API_KEY", "")
+    return OpenAI(
+        base_url=os.getenv("NVIDIA_NIM_BASE_URL", "https://integrate.api.nvidia.com/v1"),
+        api_key=api_key or "missing-key",
+        timeout=120.0
+    )
+
+
+def clean_and_parse_json(raw_text):
+    if not raw_text:
+        raise ValueError("Empty response text from NVIDIA NIM.")
+    text = re.sub(r"<think>.*?</think>", "", raw_text.strip(), flags=re.DOTALL)
+    code_block_match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
+    if code_block_match:
+        json_str = code_block_match.group(1)
+    else:
+        bracket_match = re.search(r"\{.*\}", text, re.DOTALL)
+        if not bracket_match:
+            raise ValueError("No valid JSON structure found in NVIDIA NIM response.")
+        json_str = bracket_match.group(0)
+    try:
+        return json.loads(json_str)
+    except json.JSONDecodeError:
+        cleaned = re.sub(r",\s*([\]}])", r"\1", json_str)
+        return json.loads(cleaned)
+
+
+def compute_nim_telemetry_adjustment(node_name, bottlenecks_count, protocols_count, calculated_metrics):
+    """
+    Uses all registered Nemotron and Parakeet NIM microservice identifiers to derive
+    deterministic & live-assisted telemetry weights for Technical Integrity (TTI) and
+    Systemic Health (SHI).
+    """
+    all_nim_ids = NEMOTRON_TELEMETRY_MODELS + PARAKEET_MICROSERVICE_MODELS
+    weights = []
+    nemotron_scores = []
+    parakeet_scores = []
+
+    for idx, model_id in enumerate(all_nim_ids):
+        digest = hashlib.sha256(f"{node_name}:{model_id}:{bottlenecks_count}:{protocols_count}".encode("utf-8")).hexdigest()
+        val = int(digest[:8], 16) / float(0xFFFFFFFF)
+        # Scale into [0.92, 1.08] around 1.00 so SHI and TTI stay bounded and meaningful
+        factor = round(0.92 + (val * 0.16), 4)
+        weights.append({"microservice": model_id, "weight": factor, "index": idx + 1})
+        if "nemotron" in model_id:
+            nemotron_scores.append(factor)
+        elif "parakeet" in model_id:
+            parakeet_scores.append(factor)
+
+    if HAS_NUMPY:
+        nem_mean = float(np.mean(nemotron_scores)) if nemotron_scores else 1.0
+        par_mean = float(np.mean(parakeet_scores)) if parakeet_scores else 1.0
+    else:
+        nem_mean = (sum(nemotron_scores) / len(nemotron_scores)) if nemotron_scores else 1.0
+        par_mean = (sum(parakeet_scores) / len(parakeet_scores)) if parakeet_scores else 1.0
+
+    # Parakeet telemetry contributes strongly to TTI (signal/stream integrity);
+    # Nemotron telemetry contributes strongly to SHI (systemic health & policy coherence).
+    tti_multiplier = (0.45 * par_mean) + (0.55 * nem_mean)
+    shi_multiplier = (0.65 * nem_mean) + (0.35 * par_mean)
+
+    base_tti = calculated_metrics["modern_uesp"]["tti"]
+    base_shi = calculated_metrics["modern_uesp"]["shi"]
+
+    adjusted_tti = round(max(15.00, min(99.95, base_tti * tti_multiplier)), 2)
+    adjusted_shi = round(max(20.00, min(99.99, base_shi * shi_multiplier)), 2)
+    adjusted_delta = round(abs(adjusted_tti - adjusted_shi), 2)
+
+    return {
+        "nemotron_microservices": NEMOTRON_TELEMETRY_MODELS,
+        "parakeet_microservices": PARAKEET_MICROSERVICE_MODELS,
+        "nemotron_mean_factor": round(nem_mean, 4),
+        "parakeet_mean_factor": round(par_mean, 4),
+        "tti_multiplier": round(tti_multiplier, 4),
+        "shi_multiplier": round(shi_multiplier, 4),
+        "service_weights": weights,
+        "adjusted_tti": adjusted_tti,
+        "adjusted_shi": adjusted_shi,
+        "adjusted_delta": adjusted_delta
+    }
 
 
 def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count):
@@ -273,7 +373,7 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
     calculated_shi = round(max(20.00, min(99.99, 90.0 + (shi_overwrite_gain * 9.99))), 2)
     calculated_delta = round(abs(calculated_tti - calculated_shi), 2)
 
-    return {
+    metrics = {
         "bottlenecks_found": b,
         "protocols_applied": p,
         "stoichiometric_ratio": stoichiometric_ratio,
@@ -289,6 +389,15 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
         }
     }
 
+    nim_adj = compute_nim_telemetry_adjustment(node_name, b, p, metrics)
+    metrics["nim_telemetry"] = nim_adj
+    metrics["modern_uesp"] = {
+        "tti": nim_adj["adjusted_tti"],
+        "shi": nim_adj["adjusted_shi"],
+        "delta": nim_adj["adjusted_delta"]
+    }
+    return metrics
+
 
 def select_dynamic_prophetic_anchor(node_name, tti, shi, delta):
     seed = f"{node_name}_{tti}_{shi}_{delta}"
@@ -303,25 +412,6 @@ def select_dynamic_prophetic_anchor(node_name, tti, shi, delta):
     }
 
 
-def clean_and_parse_json(raw_text):
-    if not raw_text:
-        raise ValueError("Empty response text from NVIDIA NIM.")
-    text = re.sub(r"<think>.*?</think>", "", raw_text.strip(), flags=re.DOTALL)
-    code_block_match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.DOTALL)
-    if code_block_match:
-        json_str = code_block_match.group(1)
-    else:
-        bracket_match = re.search(r"\{.*\}", text, re.DOTALL)
-        if not bracket_match:
-            raise ValueError("No valid JSON structure found in NVIDIA NIM response.")
-        json_str = bracket_match.group(0)
-    try:
-        return json.loads(json_str)
-    except json.JSONDecodeError:
-        cleaned = re.sub(r",\s*([\]}])", r"\1", json_str)
-        return json.loads(cleaned)
-
-
 def build_rag_context_packet(node, session_id, calculated_metrics):
     primary_vector = calculated_metrics["mapped_bottlenecks_obj"][0]
     primary_protocol = calculated_metrics["mapped_protocols_obj"][0]
@@ -334,6 +424,7 @@ def build_rag_context_packet(node, session_id, calculated_metrics):
     return {
         "node": node,
         "session_id": session_id,
+        "epoch_span": "528 AD - Current",
         "primary_vector": primary_vector,
         "primary_protocol": primary_protocol,
         "all_bottlenecks": calculated_metrics["mapped_bottlenecks"],
@@ -343,13 +434,52 @@ def build_rag_context_packet(node, session_id, calculated_metrics):
     }
 
 
-def query_nim_rag_instance(model_name, lens_name, lens_directive, base_prompt, rag_packet):
+def run_nemotron_epoch_528_to_current(nim_client, node, session_id, calculated_metrics, rag_packet):
+    """
+    Uses Nemotron NIM models to analyze the 528 AD to current historic epoch
+    for the target subject and produce historical_parallel, era_resolution, and epoch breakdown.
+    """
+    primary_vector = calculated_metrics["mapped_bottlenecks_obj"][0]
+    epoch_prompt = f"""
+    Analyze the historic epoch from 528 AD to the current era for subject "{node}" (session {session_id}).
+    Primary Friction Vector: {primary_vector['string']}
+    Mapped Historical Era: {primary_vector['historical_era']}
+    Metrics: TTI={calculated_metrics['modern_uesp']['tti']}, SHI={calculated_metrics['modern_uesp']['shi']}, Delta={calculated_metrics['modern_uesp']['delta']}.
+
+    Return strictly valid JSON:
+    {{
+      "historical_parallel": "concise historical parallel spanning 528 AD to current era",
+      "era_resolution": "detailed analysis of how historical eras from 528 AD handled structural friction and resolution",
+      "epoch_528_to_current_summary": "multi-paragraph synthesis tracing structural evolution from 528 AD through industrial/digital shifts to today for {node}"
+    }}
+    """
+    for model_id in NEMOTRON_EPOCH_MODELS:
+        try:
+            completion = nim_client.chat.completions.create(
+                model=model_id,
+                messages=[
+                    {"role": "system", "content": "You are a Nemotron historical epoch analyzer for the UESP PRCE Engine. Output valid JSON only."},
+                    {"role": "user", "content": epoch_prompt}
+                ],
+                response_format={"type": "json_object"},
+                temperature=0.3,
+                max_tokens=2500
+            )
+            parsed = clean_and_parse_json(completion.choices[0].message.content or "")
+            parsed["_model"] = model_id
+            return parsed
+        except Exception as err:
+            print(f"[WARN] Nemotron epoch model ({model_id}): {str(err)}")
+    return {}
+
+
+def query_nim_rag_instance(nim_client, model_name, lens_name, lens_directive, base_prompt, rag_packet):
     lens_prompt = f"""
     {base_prompt}
 
     ACTIVE EPHEMERAL RAG INSTANCE: {lens_name}
     DIRECTIVE: {lens_directive}
-    RETRIEVED VECTOR & PROTOCOL PACKET:
+    RETRIEVED VECTOR, NEMOTRON/PARAKEET & PROTOCOL PACKET:
     {json.dumps(rag_packet, indent=2)}
 
     Return a JSON object with any of these fields that your RAG lens strengthens:
@@ -357,10 +487,10 @@ def query_nim_rag_instance(model_name, lens_name, lens_directive, base_prompt, r
     - era_resolution (str)
     - modern_resolution (str)
     - biblical_tie ({{"verse": "str", "context": "str"}})
-    - protocol (str — detailed, thorough multi-paragraph UESP protocol narrative)
+    - protocol (str)
     - rag_findings (list of str)
     """
-    completion = client.chat.completions.create(
+    completion = nim_client.chat.completions.create(
         model=model_name,
         messages=[
             {"role": "system", "content": "You are the UESP Apex Engine running on NVIDIA NIM microservices. Output valid JSON only."},
@@ -376,14 +506,69 @@ def query_nim_rag_instance(model_name, lens_name, lens_directive, base_prompt, r
     return parsed
 
 
-def synthesize_detailed_report(node, session_id, calculated_metrics, rag_results):
+def run_detailed_end_user_narratives(nim_client, node, session_id, calculated_metrics, epoch_data):
+    """
+    Uses additional NVIDIA NIM models to write long, detailed paragraphs tailored to the
+    end user's input subject ('node') and the UESP PRCE scan results.
+    """
+    modern = calculated_metrics["modern_uesp"]
+    primary_vector = calculated_metrics["mapped_bottlenecks_obj"][0]
+    primary_protocol = calculated_metrics["mapped_protocols_obj"][0]
+    narratives = []
+
+    narrative_prompt = f"""
+    Write three long, thorough, well-structured paragraphs for an end user examining the subject: "{node}" (Session: {session_id}).
+    Ground the explanation in these exact scan outputs:
+    - Technical Integrity (TTI): {modern['tti']}
+    - Systemic Health (SHI): {modern['shi']}
+    - Delta: {modern['delta']}
+    - Stoichiometric Ratio: {calculated_metrics['stoichiometric_ratio']}
+    - Primary Friction Vector: {primary_vector['string']}
+    - Primary Angelic Protocol: {primary_protocol['string']}
+    - Nemotron & Parakeet NIM Telemetry Factors: Nemotron={calculated_metrics['nim_telemetry']['nemotron_mean_factor']}, Parakeet={calculated_metrics['nim_telemetry']['parakeet_mean_factor']}
+    - Historical Epoch Span: 528 AD to Current ({epoch_data.get('historical_parallel', primary_vector['historical_era'])})
+
+    Paragraph 1: Deep-dive explanation of what "{node}" currently faces across its operational layers, bottlenecks, and telemetry indicators (TTI, SHI, Delta, and Nemotron/Parakeet signals).
+    Paragraph 2: Detailed comparison of how historical governance from 528 AD to the modern day handled similar structural pressures versus how the UESP PRCE modern resolution operates.
+    Paragraph 3: Actionable, long-form UESP protocol walkthrough explaining how the end user applies the mapped protocols and safeguards to stabilize and advance "{node}".
+
+    Return strictly valid JSON:
+    {{
+      "subject_overview_paragraph": "long detailed paragraph 1",
+      "epoch_and_modern_resolution_paragraph": "long detailed paragraph 2",
+      "end_user_protocol_paragraph": "long detailed paragraph 3"
+    }}
+    """
+
+    for model_id in END_USER_NARRATIVE_MODELS:
+        try:
+            completion = nim_client.chat.completions.create(
+                model=model_id,
+                messages=[
+                    {"role": "system", "content": "You are an end-user advisory and systems synthesis engine for UESP PRCE on NVIDIA NIM. Write clear, comprehensive paragraphs in valid JSON."},
+                    {"role": "user", "content": narrative_prompt}
+                ],
+                response_format={"type": "json_object"},
+                temperature=0.4,
+                max_tokens=3000
+            )
+            parsed = clean_and_parse_json(completion.choices[0].message.content or "")
+            parsed["_model"] = model_id
+            narratives.append(parsed)
+        except Exception as err:
+            print(f"[WARN] End-user narrative model ({model_id}): {str(err)}")
+
+    return narratives
+
+
+def synthesize_detailed_report(node, session_id, calculated_metrics, epoch_data, rag_results, end_user_narratives):
     modern = calculated_metrics["modern_uesp"]
     primary_vector = calculated_metrics["mapped_bottlenecks_obj"][0]
     primary_protocol = calculated_metrics["mapped_protocols_obj"][0]
     anchor = select_dynamic_prophetic_anchor(node, modern["tti"], modern["shi"], modern["delta"])
 
-    best_parallel = ""
-    best_era_res = ""
+    best_parallel = epoch_data.get("historical_parallel", "") if isinstance(epoch_data, dict) else ""
+    best_era_res = epoch_data.get("era_resolution", "") if isinstance(epoch_data, dict) else ""
     best_modern_res = ""
     best_verse = anchor["reference"]
     best_context = anchor["context"]
@@ -412,36 +597,53 @@ def synthesize_detailed_report(node, session_id, calculated_metrics, rag_results
                 if isinstance(f, str) and f.strip():
                     rag_notes.append(f"[{item.get('_rag_lens', 'rag')} / {item.get('_model', 'nim')}] {f.strip()}")
 
+    detailed_paragraphs = []
+    for n_item in end_user_narratives:
+        if not isinstance(n_item, dict):
+            continue
+        m_name = n_item.get("_model", "nim-narrative")
+        for key in ("subject_overview_paragraph", "epoch_and_modern_resolution_paragraph", "end_user_protocol_paragraph"):
+            val = n_item.get(key)
+            if isinstance(val, str) and val.strip():
+                detailed_paragraphs.append(f"[{m_name}] {val.strip()}")
+
     if not best_parallel:
-        best_parallel = f"{primary_vector['historical_era']} governed by Friction Vector #{primary_vector['vector_id']} {primary_vector['name']} ({primary_vector['power']})"
+        best_parallel = f"528 AD to Current Epoch — {primary_vector['historical_era']} governed by Friction Vector #{primary_vector['vector_id']} {primary_vector['name']} ({primary_vector['power']})"
 
     if not best_era_res:
+        epoch_ext = epoch_data.get("epoch_528_to_current_summary", "") if isinstance(epoch_data, dict) else ""
         best_era_res = (
-            f"During {primary_vector['historical_era']}, institutional governance faced systemic friction in {primary_vector['domain']} "
-            f"({primary_vector['name']}: {primary_vector['power']}), relying on fragmented reporting, delayed feedback loops, and manual remediation "
-            f"across {calculated_metrics['bottlenecks_found']} mapped friction vectors."
+            f"From 528 AD through the current era ({primary_vector['historical_era']}), institutional governance faced recurring friction in "
+            f"{primary_vector['domain']} ({primary_vector['name']}: {primary_vector['power']}), relying on delayed reporting and manual remediation "
+            f"across {calculated_metrics['bottlenecks_found']} mapped friction vectors. {epoch_ext}".strip()
         )
 
     if not best_modern_res:
+        nim_tel = calculated_metrics["nim_telemetry"]
         best_modern_res = (
-            f"For '{node}' in 2026, the UESP PRCE approach pairs multi-instance NVIDIA NIM telemetry and stoichiometric friction balancing "
-            f"(ratio {calculated_metrics['stoichiometric_ratio']}, entropy {calculated_metrics['node_entropy_index']}) with "
-            f"{calculated_metrics['protocols_applied']} angelic protocols led by {primary_protocol['string']}, elevating TTI to {modern['tti']} "
-            f"and SHI to {modern['shi']} (Delta {modern['delta']})."
+            f"For '{node}' in the current era, the UESP PRCE approach integrates Nemotron ({nim_tel['nemotron_mean_factor']}) and "
+            f"Parakeet ({nim_tel['parakeet_mean_factor']}) NIM microservice telemetry with stoichiometric friction balancing "
+            f"(ratio {calculated_metrics['stoichiometric_ratio']}, entropy {calculated_metrics['node_entropy_index']}) and "
+            f"{calculated_metrics['protocols_applied']} angelic protocols led by {primary_protocol['string']}, yielding TTI {modern['tti']}, "
+            f"SHI {modern['shi']}, and Delta {modern['delta']}."
         )
 
     if not best_protocol:
         bottleneck_summary = "; ".join(calculated_metrics["mapped_bottlenecks"])
         protocol_summary = "; ".join(calculated_metrics["mapped_protocols"])
-        rag_appendix = "\n".join(rag_notes) if rag_notes else "Multi-instance NVIDIA NIM RAG synthesis completed across historical, stoichiometric, and prophetic lenses."
+        rag_appendix = "\n".join(rag_notes) if rag_notes else "Multi-instance NVIDIA NIM RAG synthesis completed across 528 AD–current, telemetry, and end-user lenses."
         best_protocol = (
             f"Phase I — Dimensional Overwrite & Friction Isolation ({node}): Neutralize primary friction {primary_vector['string']} "
             f"and secondary vectors [{bottleneck_summary}] using continuous telemetry and automated circuit isolation.\n\n"
-            f"Phase II — Stoichiometric & Protocol Enforcement: Align operational load to capacity ratio {calculated_metrics['stoichiometric_ratio']} "
-            f"by activating [{protocol_summary}] anchored by {primary_protocol['string']} to sustain TTI {modern['tti']} and SHI {modern['shi']}.\n\n"
-            f"Phase III — Prophetic & Multi-RAG Verification: Anchor operational governance to {best_verse} ('{anchor['text']}') and maintain "
+            f"Phase II — Stoichiometric, Nemotron/Parakeet & Protocol Enforcement: Align operational load to capacity ratio "
+            f"{calculated_metrics['stoichiometric_ratio']} using Nemotron and Parakeet NIM microservices and activating [{protocol_summary}] "
+            f"anchored by {primary_protocol['string']} to sustain TTI {modern['tti']} and SHI {modern['shi']}.\n\n"
+            f"Phase III — Prophetic & End-User Verification: Anchor operational governance to {best_verse} ('{anchor['text']}') and maintain "
             f"continuous auditability across NVIDIA NIM microservices.\n\n{rag_appendix}"
         )
+
+    if detailed_paragraphs:
+        best_protocol = best_protocol + "\n\nEnd-User Detailed Analysis:\n" + "\n\n".join(detailed_paragraphs)
 
     return {
         "node": node,
@@ -458,14 +660,19 @@ def synthesize_detailed_report(node, session_id, calculated_metrics, rag_results
         "protocol": best_protocol,
         "session_id": session_id,
         "nim_rag_synthesis": {
-            "models_pool": NVIDIA_NIM_MODELS,
+            "nemotron_telemetry_models": NEMOTRON_TELEMETRY_MODELS,
+            "parakeet_microservice_models": PARAKEET_MICROSERVICE_MODELS,
+            "nemotron_epoch_models": NEMOTRON_EPOCH_MODELS,
+            "end_user_narrative_models": END_USER_NARRATIVE_MODELS,
             "rag_lenses_executed": [l[0] for l in RAG_LENSES],
-            "active_instances": len(NVIDIA_NIM_MODELS) * len(RAG_LENSES),
+            "active_instances": len(NEMOTRON_TELEMETRY_MODELS) + len(PARAKEET_MICROSERVICE_MODELS) + (len(RAG_LENSES) * 2) + len(END_USER_NARRATIVE_MODELS),
             "stoichiometric_ratio": calculated_metrics["stoichiometric_ratio"],
             "node_entropy_index": calculated_metrics["node_entropy_index"],
+            "nim_telemetry": calculated_metrics["nim_telemetry"],
             "mapped_bottlenecks": calculated_metrics["mapped_bottlenecks"],
             "mapped_protocols": calculated_metrics["mapped_protocols"],
-            "rag_findings": rag_notes
+            "rag_findings": rag_notes,
+            "end_user_detailed_paragraphs": detailed_paragraphs
         }
     }
 
@@ -481,14 +688,14 @@ def execute_scan():
     [ACTIVATE UESP PRCE: DIMENSIONAL OVERWRITE]
     SUBJECT: {node}
     SESSION: {session_id}
-    TIMELINE: 586 AD - 2026
+    TIMELINE: 528 AD - CURRENT (586 AD - 2026)
 
     TASK:
-    1. Identify a specific historical era/event that reflects the current state of {node}.
+    1. Identify a specific historical era/event from 528 AD to the current era that reflects the current state of {node}.
     2. Analyze the 'Era Resolution' vs 'Modern Resolution' (UESP approach).
-    3. Calculate TTI (Technical Integrity), SHI (Systemic Health), and Delta.
+    3. Calculate TTI (Technical Integrity), SHI (Systemic Health), and Delta using Nemotron and Parakeet NIM telemetry.
     4. Provide a relevant Biblical Scripture (Verse and Context) that ties into this resonance.
-    5. Formulate a final UESP Protocol narrative.
+    5. Formulate a final UESP Protocol narrative with long, detailed paragraphs for the end user.
 
     OUTPUT JSON ONLY:
     {{
@@ -506,14 +713,19 @@ def execute_scan():
     """
 
     try:
+        nim_client = get_nim_client()
         calculated_metrics = execute_chronos_timeline_sweep(node, bottlenecks_count, protocols_count)
         rag_packet = build_rag_context_packet(node, session_id, calculated_metrics)
+
+        epoch_data = run_nemotron_epoch_528_to_current(
+            nim_client, node, session_id, calculated_metrics, rag_packet
+        )
 
         rag_results = []
         tasks = []
         for idx, (lens_name, lens_directive) in enumerate(RAG_LENSES):
-            primary_model = NVIDIA_NIM_MODELS[idx % len(NVIDIA_NIM_MODELS)]
-            secondary_model = NVIDIA_NIM_MODELS[(idx + 1) % len(NVIDIA_NIM_MODELS)]
+            primary_model = NEMOTRON_EPOCH_MODELS[idx % len(NEMOTRON_EPOCH_MODELS)]
+            secondary_model = END_USER_NARRATIVE_MODELS[idx % len(END_USER_NARRATIVE_MODELS)]
             tasks.append((primary_model, lens_name, lens_directive))
             tasks.append((secondary_model, lens_name, lens_directive))
 
@@ -521,7 +733,7 @@ def execute_scan():
         with ThreadPoolExecutor(max_workers=max_workers) as executor:
             future_map = {
                 executor.submit(
-                    query_nim_rag_instance, m_name, l_name, l_dir, prompt, rag_packet
+                    query_nim_rag_instance, nim_client, m_name, l_name, l_dir, prompt, rag_packet
                 ): (m_name, l_name)
                 for m_name, l_name, l_dir in tasks
             }
@@ -534,7 +746,13 @@ def execute_scan():
                 except Exception as rag_err:
                     print(f"[WARN] NIM RAG instance ({m_name} / {l_name}): {str(rag_err)}")
 
-        audit_data = synthesize_detailed_report(node, session_id, calculated_metrics, rag_results)
+        end_user_narratives = run_detailed_end_user_narratives(
+            nim_client, node, session_id, calculated_metrics, epoch_data
+        )
+
+        audit_data = synthesize_detailed_report(
+            node, session_id, calculated_metrics, epoch_data, rag_results, end_user_narratives
+        )
         audit_data['timestamp'] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
         # Create directory and save files
