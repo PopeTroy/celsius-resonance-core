@@ -218,9 +218,9 @@ NARRATIVE_NIM_MODELS = [
 ]
 
 RAG_LENSES = [
-    ("historical_epoch_rag", "Trace the parallel historical timeline event and evaluate structural continuity and resolution up to the present."),
-    ("resonance_balance_rag", "Reason from the calculated relationship between execution stability, systemic health, gap, and friction-to-protocol balance."),
-    ("end_user_guidance_rag", "Map the reasoned findings directly into a practical resolution path for the subject.")
+    ("historical_epoch_rag", "Identify the historical bottleneck in the parallel era, state the old resolution, and link it to the current resolution."),
+    ("resonance_balance_rag", "Reason from TTI, SHI, Delta, and bottleneck-to-protocol balance to map a resolution tied to the historical resolution."),
+    ("end_user_guidance_rag", "Deliver actionable guidance that explicitly cites the old resolution and shows how the current resolution extends or corrects it.")
 ]
 
 
@@ -268,99 +268,90 @@ def clean_and_parse_json(raw_text):
         return json.loads(cleaned)
 
 
-def strip_forbidden_terms_and_digits(text):
+def sanitize_prose(text):
     """
-    Ensures end-user prose never mentions Nvidia, Nemotron, Parakeet, or raw digits,
-    expressing only what the calculated states and measurements mean.
+    Removes internal engine tags while keeping dates, years, and numeric values intact.
     """
     if not isinstance(text, str) or not text.strip():
         return ""
-    cleaned = re.sub(r"\bnvidia\b|\bnemotron\b|\bparakeet\b|\bnim\b|\brag\b|\buesp\b|\bprce\b|\btti\b|\bshi\b", "", text, flags=re.IGNORECASE)
-    digit_words = {
-        "0": "zero", "1": "one", "2": "two", "3": "three", "4": "four",
-        "5": "five", "6": "six", "7": "seven", "8": "eight", "9": "nine"
-    }
-    cleaned = re.sub(r"\d", lambda m: digit_words[m.group(0)], cleaned)
+    cleaned = re.sub(
+        r"\bnvidia\b|\bnemotron\b|\bparakeet\b|\bnim\b|\brag\b|\buesp\b|\bprce\b",
+        "",
+        text,
+        flags=re.IGNORECASE,
+    )
     cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
     return cleaned
 
 
-def describe_metrics_qualitatively(tti, shi, delta, ratio, entropy, mapped_bottlenecks=None, mapped_protocols=None):
+def describe_metrics_qualitatively(tti, shi, delta, ratio, entropy, mapped_bottlenecks=None, mapped_protocols=None, node_name="Subject"):
     """
-    Reasons directly from the calculated numbers and mapped friction/protocol data
-    to map what each state means and how they point to a resolution, without fixed buckets.
+    Reasons directly from TTI, SHI, Delta, ratio, and mapped bottleneck/protocol data
+    to state the historical bottleneck, old resolution, and resolution chain for the subject.
     """
     mapped_bottlenecks = mapped_bottlenecks or []
     mapped_protocols = mapped_protocols or []
 
-    # Relative comparison between SHI and TTI drives the diagnostic reasoning
+    primary_b = mapped_bottlenecks[0] if mapped_bottlenecks else {}
+    primary_p = mapped_protocols[0] if mapped_protocols else {}
+
+    era = primary_b.get("historical_era", "Historical Era (528 AD - Present)")
+    b_domain = primary_b.get("domain", "Systemic Bottleneck")
+    b_power = primary_b.get("power", "structural friction")
+    p_domain = primary_p.get("domain", "Stabilizing Protocol")
+
     health_vs_execution = shi - tti
     if health_vs_execution > 0:
         gap_reason = (
-            "systemic foundation is stronger than immediate execution pace, meaning the resolution "
-            "lies in clearing active delivery friction so day-to-day execution catches up to underlying capacity"
+            f"systemic health ({shi}) sits above technical execution ({tti}) with a delta of {delta}, "
+            f"so the current resolution must clear execution bottlenecks in {node_name} to match underlying capacity"
         )
     elif health_vs_execution < 0:
         gap_reason = (
-            "immediate execution is outpacing underlying systemic support, meaning the resolution "
-            "requires reinforcing structural resilience so rapid movement does not strain the core"
+            f"technical execution ({tti}) runs ahead of systemic health ({shi}) with a delta of {delta}, "
+            f"so the current resolution must strengthen core resilience in {node_name} before execution overextends"
         )
     else:
         gap_reason = (
-            "day-to-day execution and underlying systemic health are evenly matched, meaning resolution "
-            "depends on sustaining coordinated rhythm across both layers together"
+            f"technical execution ({tti}) and systemic health ({shi}) are aligned (delta {delta}), "
+            f"so the current resolution must sustain balanced execution and resilience across {node_name}"
         )
 
-    # Proportional balance between active frictions and protective protocols
     if ratio > 1.0:
         balance_reason = (
-            "active friction points outnumber protective protocols, pointing to a resolution centered on "
-            "consolidating countermeasures and eliminating compounding bottlenecks first"
+            f"mapped bottlenecks ({len(mapped_bottlenecks)}) outnumber stabilizing protocols ({len(mapped_protocols)}) "
+            f"(ratio {ratio}), requiring targeted bottleneck removal first"
         )
     elif ratio < 1.0:
         balance_reason = (
-            "protective protocols outnumber active friction points, pointing to a resolution focused on "
-            "directing existing safeguards toward the sharpest remaining pressure points"
+            f"stabilizing protocols ({len(mapped_protocols)}) outnumber mapped bottlenecks ({len(mapped_bottlenecks)}) "
+            f"(ratio {ratio}), allowing existing safeguards to be focused onto active bottlenecks"
         )
     else:
         balance_reason = (
-            "friction points and protective protocols are in one-to-one parity, pointing to a resolution "
-            "that pairs each specific vulnerability with a dedicated stabilizing action"
+            f"mapped bottlenecks and stabilizing protocols are in 1:1 parity (ratio {ratio}), "
+            f"pairing each friction point directly with a stabilizing control"
         )
 
-    # Dispersion pressure from s_node informs coordination structure
-    dispersion_reason = (
-        "structural dispersion across the subject's components indicates how tightly coupled actions must be "
-        "so fixes in one area do not create unintended side effects elsewhere"
+    old_resolution_summary = (
+        f"In {era}, the historical bottleneck centered on {b_domain} ({b_power}). The old resolution relied on "
+        f"codifying standards, verification records, and institutional controls to stabilize that friction, though "
+        f"partial or delayed enforcement left recurring bottlenecks in similar systems."
     )
-
-    tti_meaning = (
-        f"execution stability reflects how friction and complexity weigh against deployment momentum, "
-        f"where {gap_reason}"
-    )
-    shi_meaning = (
-        f"systemic health captures underlying structural resilience relative to localized resistance, "
-        f"indicating that {balance_reason}"
-    )
-    delta_meaning = (
-        f"the spread between systemic health and execution stability shows that {gap_reason}"
-    )
-    ratio_meaning = (
-        f"the balance between mapped frictions and protective measures shows that {balance_reason}"
-    )
-    entropy_meaning = dispersion_reason
 
     resolution_map = (
-        f"To resolve the state of the subject, address {gap_reason}; simultaneously, because {balance_reason}, "
-        f"align protective measures directly with the active frictions while accounting for {dispersion_reason}."
+        f"Old resolution ({era}): {old_resolution_summary} "
+        f"Current resolution for {node_name}: {gap_reason}, while {balance_reason} and routing focus "
+        f"through {p_domain} to directly close the historical bottleneck."
     )
 
     return {
-        "tti_meaning": tti_meaning,
-        "shi_meaning": shi_meaning,
-        "delta_meaning": delta_meaning,
-        "ratio_meaning": ratio_meaning,
-        "entropy_meaning": entropy_meaning,
+        "tti_meaning": f"TTI ({tti}) shows execution velocity versus complexity for {node_name}, where {gap_reason}.",
+        "shi_meaning": f"SHI ({shi}) shows structural resilience against friction for {node_name}, where {balance_reason}.",
+        "delta_meaning": f"Delta ({delta}) measures the gap between SHI and TTI; {gap_reason}.",
+        "ratio_meaning": f"Bottleneck-to-protocol ratio ({ratio}) reflects {balance_reason}.",
+        "entropy_meaning": f"Dispersion index ({entropy}) reflects structural coupling across {node_name}.",
+        "old_resolution": old_resolution_summary,
         "resolution_map": resolution_map
     }
 
@@ -502,7 +493,8 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
         solved["stoichiometric_ratio"],
         solved["node_entropy_index"],
         mapped_bottlenecks=mapped_bottlenecks,
-        mapped_protocols=mapped_protocols
+        mapped_protocols=mapped_protocols,
+        node_name=node_name
     )
 
     return {
@@ -567,26 +559,24 @@ def run_epoch_analysis(nim_client, node, calculated_metrics, rag_packet):
     parallel_event = primary_vector["historical_era"]
 
     epoch_prompt = f"""
-    Examine the parallel timeline event "{parallel_event}" (within the 528 AD to present arc) for "{node}".
-    Primary friction focus: {primary_vector['domain']} ({primary_vector['power']}).
-    Primary stabilizing focus: {primary_protocol['domain']} ({primary_protocol['power']}).
-    Reasoned meanings from the data:
-    - Execution meaning: {meanings['tti_meaning']}
-    - Systemic health meaning: {meanings['shi_meaning']}
-    - Alignment spread meaning: {meanings['delta_meaning']}
-    - Balance meaning: {meanings['ratio_meaning']}
-    - Resolution path: {meanings['resolution_map']}
+    Analyze the parallel timeline event "{parallel_event}" for subject "{node}".
+    - Historical bottleneck domain: {primary_vector['domain']} ({primary_vector['power']})
+    - Stabilizing protocol focus: {primary_protocol['domain']} ({primary_protocol['power']})
+    - Calculated metrics for {node}: TTI = {calculated_metrics['modern_uesp']['tti']}, SHI = {calculated_metrics['modern_uesp']['shi']}, Delta = {calculated_metrics['modern_uesp']['delta']}
+    - Old resolution baseline: {meanings['old_resolution']}
+    - Current resolution mapping: {meanings['resolution_map']}
 
-    CRITICAL RULES FOR TEXT:
-    - Explicitly name the parallel timeline event "{parallel_event}" in historical_parallel.
-    - Do NOT mention Nvidia, Nemotron, Parakeet, NIM, or any digits/numbers in your written text.
-    - Reason with the data to map a clear resolution.
+    Requirements:
+    1. Keep all dates and years as standard digits (e.g., 1543 AD, 528 AD).
+    2. historical_parallel must name "{parallel_event}", identify the specific bottleneck for "{node}", and state the old resolution.
+    3. era_resolution must state the old resolution clearly and explain how that historical bottleneck was handled.
+    4. modern_resolution must explicitly reference the old resolution and tie the new resolution for "{node}" directly to it.
 
     Return strictly valid JSON:
     {{
-      "historical_parallel": "concise statement naming {parallel_event} and its parallel to {node} without digits",
-      "era_resolution": "thorough paragraph reasoning through {parallel_event} and how historical pressures were resolved or left unresolved",
-      "modern_resolution": "thorough paragraph reasoning from the calculated meanings to map a concrete resolution for {node}"
+      "historical_parallel": "parallel timeline event, subject bottleneck, and old resolution",
+      "era_resolution": "explicit statement of the old resolution and how the historical bottleneck played out",
+      "modern_resolution": "current resolution for {node} explicitly tied to the old resolution"
     }}
     """
 
@@ -595,7 +585,7 @@ def run_epoch_analysis(nim_client, node, calculated_metrics, rag_packet):
             completion = nim_client.chat.completions.create(
                 model=model_id,
                 messages=[
-                    {"role": "system", "content": "You trace parallel timeline events from historical eras to the present and reason with data to map resolutions. Output JSON only."},
+                    {"role": "system", "content": "You connect parallel historical events, bottlenecks, old resolutions, and current resolutions using standard digits. Output JSON only."},
                     {"role": "user", "content": epoch_prompt}
                 ],
                 response_format={"type": "json_object"},
@@ -616,30 +606,25 @@ def query_rag_instance(nim_client, model_name, lens_name, lens_directive, rag_pa
     Subject: "{rag_packet['node']}"
     Parallel Timeline Event: {parallel_event}
     Lens: {lens_name} — {lens_directive}
-    Primary Friction Focus: {rag_packet['primary_vector']['domain']} ({rag_packet['primary_vector']['power']})
-    Primary Protective Focus: {rag_packet['primary_protocol']['domain']} ({rag_packet['primary_protocol']['power']})
-    Reasoned state meanings:
-    - Execution meaning: {meanings['tti_meaning']}
-    - Systemic health meaning: {meanings['shi_meaning']}
-    - Alignment spread meaning: {meanings['delta_meaning']}
-    - Balance meaning: {meanings['ratio_meaning']}
-    - Dispersion meaning: {meanings['entropy_meaning']}
-    - Mapped resolution reasoning: {meanings['resolution_map']}
+    Primary Bottleneck: {rag_packet['primary_vector']['domain']} ({rag_packet['primary_vector']['power']})
+    Primary Protocol: {rag_packet['primary_protocol']['domain']} ({rag_packet['primary_protocol']['power']})
+    Old Resolution: {meanings['old_resolution']}
+    Resolution Map: {meanings['resolution_map']}
 
-    STRICT RULES:
-    - Never mention Nvidia, Nemotron, Parakeet, NIM, or any digits/numbers in the text.
-    - Reason with the data to map a resolution for "{rag_packet['node']}".
+    Requirements:
+    - Keep dates and years in normal digits.
+    - Explicitly state the old resolution and show how the current resolution for "{rag_packet['node']}" builds on or corrects it.
 
     Return strictly valid JSON:
     {{
-      "modern_resolution": "detailed paragraph reasoning from the state meanings to map a resolution",
-      "protocol": "detailed multi-paragraph guidance for the end user mapping step-by-step resolution from the data"
+      "modern_resolution": "current resolution explicitly tied to the old resolution",
+      "protocol": "actionable steps stating the old resolution and tying each step to the current resolution"
     }}
     """
     completion = nim_client.chat.completions.create(
         model=model_name,
         messages=[
-            {"role": "system", "content": "You reason from system state meanings to map clear resolutions for end users. Output JSON only."},
+            {"role": "system", "content": "You explicitly state the old resolution and tie the new resolution to it. Output JSON only."},
             {"role": "user", "content": prompt}
         ],
         response_format={"type": "json_object"},
@@ -656,27 +641,18 @@ def run_end_user_narratives(nim_client, node, calculated_metrics):
     parallel_event = primary_vector["historical_era"]
 
     prompt = f"""
-    Write three thorough, well-crafted paragraphs for an end user exploring "{node}".
-    Reference the parallel timeline event "{parallel_event}" and reason directly from what the calculated results mean to map a resolution:
-    - Execution meaning: {meanings['tti_meaning']}
-    - Systemic health meaning: {meanings['shi_meaning']}
-    - Alignment spread meaning: {meanings['delta_meaning']}
-    - Friction-to-protection balance meaning: {meanings['ratio_meaning']}
-    - Structural dispersion meaning: {meanings['entropy_meaning']}
-    - Mapped resolution logic: {meanings['resolution_map']}
-    - Key friction focus: {primary_vector['domain']} ({primary_vector['power']})
-    - Key stabilizing focus: {primary_protocol['domain']} ({primary_protocol['power']})
+    Write three clear paragraphs for "{node}" referencing parallel event "{parallel_event}" and bottleneck "{primary_vector['domain']}".
+    - Old resolution: {meanings['old_resolution']}
+    - Resolution chain: {meanings['resolution_map']}
+    - Stabilizing focus: {primary_protocol['domain']}
 
-    STRICT RULES:
-    - Never write digits or numbers in the paragraphs.
-    - Never mention Nvidia, Nemotron, Parakeet, NIM, or internal model names.
-    - Reason with the data to map a concrete resolution for "{node}".
+    Keep dates and years in standard digits. Explicitly state the old resolution and tie the current resolution to it.
 
     Return strictly valid JSON:
     {{
-      "subject_overview": "long detailed paragraph explaining what the calculated results mean for {node}",
-      "historical_and_modern_contrast": "long detailed paragraph contrasting {parallel_event} with the reasoned modern state",
-      "action_protocol": "long detailed paragraph mapping a concrete resolution from the data for {node}"
+      "subject_overview": "overview of {node}, its bottleneck, and the old resolution",
+      "historical_and_modern_contrast": "contrast between {parallel_event}'s old resolution and {node}'s current state",
+      "action_protocol": "resolution steps for {node} explicitly tied to the old resolution"
     }}
     """
 
@@ -686,7 +662,7 @@ def run_end_user_narratives(nim_client, node, calculated_metrics):
             completion = nim_client.chat.completions.create(
                 model=model_id,
                 messages=[
-                    {"role": "system", "content": "You write clear, insightful paragraphs for end users using qualitative meanings and data-driven resolution mapping. Output JSON only."},
+                    {"role": "system", "content": "You write clear diagnostic paragraphs linking old resolutions to current resolutions with normal digit dates. Output JSON only."},
                     {"role": "user", "content": prompt}
                 ],
                 response_format={"type": "json_object"},
@@ -728,32 +704,37 @@ def synthesize_detailed_report(node, session_id, calculated_metrics, epoch_data,
         for key in ("subject_overview", "historical_and_modern_contrast", "action_protocol"):
             val = n_item.get(key)
             if isinstance(val, str) and val.strip():
-                extra_paragraphs.append(strip_forbidden_terms_and_digits(val))
+                extra_paragraphs.append(sanitize_prose(val))
 
-    cleaned_parallel = strip_forbidden_terms_and_digits(raw_parallel)
-    cleaned_event = strip_forbidden_terms_and_digits(parallel_event)
-    if cleaned_parallel and cleaned_event.lower() in cleaned_parallel.lower():
-        best_parallel = cleaned_parallel
-    elif cleaned_parallel:
-        best_parallel = f"Parallel Timeline Event: {cleaned_event} — {cleaned_parallel}"
+    cleaned_parallel = sanitize_prose(raw_parallel)
+    base_parallel = (
+        f"Parallel Event: {parallel_event} | Bottleneck ({node}): {primary_vector['domain']} ({primary_vector['power']}) | "
+        f"Old Resolution: {meanings['old_resolution']}"
+    )
+    if cleaned_parallel and parallel_event.lower() in cleaned_parallel.lower():
+        best_parallel = f"{cleaned_parallel} — Old Resolution: {meanings['old_resolution']}"
     else:
-        best_parallel = strip_forbidden_terms_and_digits(
-            f"Parallel Timeline Event: {parallel_event}, mirroring structural dynamics in {primary_vector['domain']} for {node}"
+        best_parallel = f"{base_parallel} {cleaned_parallel}".strip()
+
+    cleaned_era_res = sanitize_prose(raw_era_res)
+    if cleaned_era_res:
+        best_era_res = f"Old Resolution ({parallel_event}): {cleaned_era_res}"
+    else:
+        best_era_res = f"Old Resolution ({parallel_event}): {meanings['old_resolution']}"
+
+    cleaned_modern_res = sanitize_prose(raw_modern_res)
+    if cleaned_modern_res:
+        best_modern_res = (
+            f"Tied to Old Resolution ({parallel_event}): {cleaned_modern_res} "
+            f"Summary chain: {meanings['resolution_map']}"
         )
+    else:
+        best_modern_res = f"Tied to Old Resolution ({parallel_event}): {meanings['resolution_map']}"
 
-    best_era_res = strip_forbidden_terms_and_digits(raw_era_res) or strip_forbidden_terms_and_digits(
-        f"During {parallel_event}, pressures around {primary_vector['domain']} ({primary_vector['power']}) shaped outcomes according to whether institutional response matched the scale of friction."
-    )
-
-    best_modern_res = strip_forbidden_terms_and_digits(raw_modern_res) or strip_forbidden_terms_and_digits(
-        f"For {node}, reasoning from the data shows that {meanings['tti_meaning']} and {meanings['shi_meaning']}. "
-        f"Because {meanings['delta_meaning']} with {meanings['ratio_meaning']} and {meanings['entropy_meaning']}, "
-        f"the mapped resolution is: {meanings['resolution_map']}"
-    )
-
-    core_protocol = strip_forbidden_terms_and_digits(raw_protocol) or strip_forbidden_terms_and_digits(
-        f"Mapped resolution for {node}: {meanings['resolution_map']} "
-        f"Concentrate remediation on {primary_vector['domain']} while strengthening {primary_protocol['domain']}."
+    cleaned_protocol = sanitize_prose(raw_protocol)
+    core_protocol = (
+        f"Old Resolution: {meanings['old_resolution']}\n\n"
+        f"Current Resolution Tied to Old Resolution: {cleaned_protocol or meanings['resolution_map']}"
     )
 
     if extra_paragraphs:
@@ -761,8 +742,9 @@ def synthesize_detailed_report(node, session_id, calculated_metrics, epoch_data,
     else:
         final_protocol = core_protocol
 
-    clean_context = strip_forbidden_terms_and_digits(
-        f"Guided by {anchor['reference']}, this anchor reinforces disciplined resolution for {node} across {parallel_event}."
+    clean_context = sanitize_prose(
+        f"Guided by {anchor['reference']}, this anchor links the old resolution from {parallel_event} "
+        f"to the current resolution for {node} across {primary_protocol['domain']}."
     )
 
     return {
