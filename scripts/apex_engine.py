@@ -218,9 +218,9 @@ NARRATIVE_NIM_MODELS = [
 ]
 
 RAG_LENSES = [
-    ("historical_epoch_rag", "Identify the historical bottleneck in the parallel era, state the old resolution, and link it to the current resolution."),
-    ("resonance_balance_rag", "Reason from TTI, SHI, Delta, and bottleneck-to-protocol balance to map a resolution tied to the historical resolution."),
-    ("end_user_guidance_rag", "Deliver actionable guidance that explicitly cites the old resolution and shows how the current resolution extends or corrects it.")
+    ("historical_epoch_rag", "Connect the demon vector's historical bottleneck and old resolution to the angel protocol's resolution."),
+    ("resonance_balance_rag", "Use TTI, SHI, and Delta with the demon and angel names to explain the balance and resolution."),
+    ("end_user_guidance_rag", "Give non-repetitive steps using the angel protocols to resolve the demon bottleneck.")
 ]
 
 
@@ -286,71 +286,61 @@ def sanitize_prose(text):
 
 def describe_metrics_qualitatively(tti, shi, delta, ratio, entropy, mapped_bottlenecks=None, mapped_protocols=None, node_name="Subject"):
     """
-    Reasons directly from TTI, SHI, Delta, ratio, and mapped bottleneck/protocol data
-    to state the historical bottleneck, old resolution, and resolution chain for the subject.
+    Uses mapped demon and angel names plus TTI, SHI, and Delta to describe:
+    - the historical bottleneck and old resolution (without repeating it everywhere), and
+    - a non-repetitive resolution path for the subject.
     """
     mapped_bottlenecks = mapped_bottlenecks or []
     mapped_protocols = mapped_protocols or []
 
     primary_b = mapped_bottlenecks[0] if mapped_bottlenecks else {}
+    secondary_b = mapped_bottlenecks[1] if len(mapped_bottlenecks) > 1 else None
     primary_p = mapped_protocols[0] if mapped_protocols else {}
+    secondary_p = mapped_protocols[1] if len(mapped_protocols) > 1 else None
 
-    era = primary_b.get("historical_era", "Historical Era (528 AD - Present)")
+    demon_name = primary_b.get("name", "Crocell")
+    era = primary_b.get("historical_era", "Historical Era")
     b_domain = primary_b.get("domain", "Systemic Bottleneck")
-    b_power = primary_b.get("power", "structural friction")
+    angel_name = primary_p.get("name", "Vehuel")
     p_domain = primary_p.get("domain", "Stabilizing Protocol")
 
-    health_vs_execution = shi - tti
-    if health_vs_execution > 0:
-        gap_reason = (
-            f"systemic health ({shi}) sits above technical execution ({tti}) with a delta of {delta}, "
-            f"so the current resolution must clear execution bottlenecks in {node_name} to match underlying capacity"
-        )
-    elif health_vs_execution < 0:
-        gap_reason = (
-            f"technical execution ({tti}) runs ahead of systemic health ({shi}) with a delta of {delta}, "
-            f"so the current resolution must strengthen core resilience in {node_name} before execution overextends"
-        )
-    else:
-        gap_reason = (
-            f"technical execution ({tti}) and systemic health ({shi}) are aligned (delta {delta}), "
-            f"so the current resolution must sustain balanced execution and resilience across {node_name}"
-        )
-
-    if ratio > 1.0:
-        balance_reason = (
-            f"mapped bottlenecks ({len(mapped_bottlenecks)}) outnumber stabilizing protocols ({len(mapped_protocols)}) "
-            f"(ratio {ratio}), requiring targeted bottleneck removal first"
-        )
-    elif ratio < 1.0:
-        balance_reason = (
-            f"stabilizing protocols ({len(mapped_protocols)}) outnumber mapped bottlenecks ({len(mapped_bottlenecks)}) "
-            f"(ratio {ratio}), allowing existing safeguards to be focused onto active bottlenecks"
-        )
-    else:
-        balance_reason = (
-            f"mapped bottlenecks and stabilizing protocols are in 1:1 parity (ratio {ratio}), "
-            f"pairing each friction point directly with a stabilizing control"
-        )
-
-    old_resolution_summary = (
-        f"In {era}, the historical bottleneck centered on {b_domain} ({b_power}). The old resolution relied on "
-        f"codifying standards, verification records, and institutional controls to stabilize that friction, though "
-        f"partial or delayed enforcement left recurring bottlenecks in similar systems."
+    secondary_demon_clause = (
+        f" alongside {secondary_b['name']} ({secondary_b['domain']})" if secondary_b else ""
+    )
+    secondary_angel_clause = (
+        f" supported by {secondary_p['name']} ({secondary_p['domain']})" if secondary_p else ""
     )
 
+    old_resolution_summary = (
+        f"During {era}, {demon_name} ({b_domain}) was historically addressed by establishing formal engineering "
+        f"standards, capacity reserves, and coordinated oversight—a fix that stabilized immediate strain but left "
+        f"recurring pressures when demand scaled."
+    )
+
+    if shi > tti:
+        direction_note = (
+            f"For {node_name}, SHI ({shi}) leads TTI ({tti}) by {delta}, meaning structural capacity exists "
+            f"but {demon_name}{secondary_demon_clause} is slowing execution."
+        )
+    elif tti > shi:
+        direction_note = (
+            f"For {node_name}, TTI ({tti}) leads SHI ({shi}) by {delta}, meaning execution is pushing ahead of "
+            f"core resilience where {demon_name}{secondary_demon_clause} can introduce strain."
+        )
+    else:
+        direction_note = (
+            f"For {node_name}, TTI ({tti}) and SHI ({shi}) sit level (delta {delta}), keeping execution and "
+            f"resilience evenly matched under {demon_name}{secondary_demon_clause}."
+        )
+
     resolution_map = (
-        f"Old resolution ({era}): {old_resolution_summary} "
-        f"Current resolution for {node_name}: {gap_reason}, while {balance_reason} and routing focus "
-        f"through {p_domain} to directly close the historical bottleneck."
+        f"{direction_note} Applying {angel_name} ({p_domain}){secondary_angel_clause} carries forward the "
+        f"standards-based discipline from {demon_name}'s era while targeting {node_name}'s active bottlenecks directly."
     )
 
     return {
-        "tti_meaning": f"TTI ({tti}) shows execution velocity versus complexity for {node_name}, where {gap_reason}.",
-        "shi_meaning": f"SHI ({shi}) shows structural resilience against friction for {node_name}, where {balance_reason}.",
-        "delta_meaning": f"Delta ({delta}) measures the gap between SHI and TTI; {gap_reason}.",
-        "ratio_meaning": f"Bottleneck-to-protocol ratio ({ratio}) reflects {balance_reason}.",
-        "entropy_meaning": f"Dispersion index ({entropy}) reflects structural coupling across {node_name}.",
+        "demon_name": demon_name,
+        "angel_name": angel_name,
         "old_resolution": old_resolution_summary,
         "resolution_map": resolution_map
     }
@@ -555,28 +545,25 @@ def build_rag_context_packet(node, session_id, calculated_metrics):
 def run_epoch_analysis(nim_client, node, calculated_metrics, rag_packet):
     primary_vector = calculated_metrics["mapped_bottlenecks_obj"][0]
     primary_protocol = calculated_metrics["mapped_protocols_obj"][0]
-    meanings = calculated_metrics["qualitative_meanings"]
     parallel_event = primary_vector["historical_era"]
+    demon_name = primary_vector["name"]
+    angel_name = primary_protocol["name"]
 
     epoch_prompt = f"""
-    Analyze the parallel timeline event "{parallel_event}" for subject "{node}".
-    - Historical bottleneck domain: {primary_vector['domain']} ({primary_vector['power']})
-    - Stabilizing protocol focus: {primary_protocol['domain']} ({primary_protocol['power']})
-    - Calculated metrics for {node}: TTI = {calculated_metrics['modern_uesp']['tti']}, SHI = {calculated_metrics['modern_uesp']['shi']}, Delta = {calculated_metrics['modern_uesp']['delta']}
-    - Old resolution baseline: {meanings['old_resolution']}
-    - Current resolution mapping: {meanings['resolution_map']}
+    Analyze "{parallel_event}" for "{node}" using demon vector {demon_name} ({primary_vector['domain']})
+    and angel protocol {angel_name} ({primary_protocol['domain']}), with TTI={calculated_metrics['modern_uesp']['tti']},
+    SHI={calculated_metrics['modern_uesp']['shi']}, Delta={calculated_metrics['modern_uesp']['delta']}.
 
-    Requirements:
-    1. Keep all dates and years as standard digits (e.g., 1543 AD, 528 AD).
-    2. historical_parallel must name "{parallel_event}", identify the specific bottleneck for "{node}", and state the old resolution.
-    3. era_resolution must state the old resolution clearly and explain how that historical bottleneck was handled.
-    4. modern_resolution must explicitly reference the old resolution and tie the new resolution for "{node}" directly to it.
+    Write three distinct, non-repetitive fields:
+    1. historical_parallel: name {demon_name}, {parallel_event}, and {node}'s matching bottleneck.
+    2. era_resolution: explain the old resolution from {parallel_event} without repeating it elsewhere.
+    3. modern_resolution: explain how {angel_name} resolves {demon_name} for {node} tied to the old resolution, without repeating the era text verbatim.
 
     Return strictly valid JSON:
     {{
-      "historical_parallel": "parallel timeline event, subject bottleneck, and old resolution",
-      "era_resolution": "explicit statement of the old resolution and how the historical bottleneck played out",
-      "modern_resolution": "current resolution for {node} explicitly tied to the old resolution"
+      "historical_parallel": "...",
+      "era_resolution": "...",
+      "modern_resolution": "..."
     }}
     """
 
@@ -585,7 +572,7 @@ def run_epoch_analysis(nim_client, node, calculated_metrics, rag_packet):
             completion = nim_client.chat.completions.create(
                 model=model_id,
                 messages=[
-                    {"role": "system", "content": "You connect parallel historical events, bottlenecks, old resolutions, and current resolutions using standard digits. Output JSON only."},
+                    {"role": "system", "content": "You write concise, non-repetitive historical and resolution analysis using demon and angel names. Output JSON only."},
                     {"role": "user", "content": epoch_prompt}
                 ],
                 response_format={"type": "json_object"},
@@ -600,31 +587,26 @@ def run_epoch_analysis(nim_client, node, calculated_metrics, rag_packet):
 
 
 def query_rag_instance(nim_client, model_name, lens_name, lens_directive, rag_packet):
-    meanings = rag_packet["qualitative_state_meanings"]
-    parallel_event = rag_packet["primary_vector"]["historical_era"]
+    pv = rag_packet["primary_vector"]
+    pp = rag_packet["primary_protocol"]
     prompt = f"""
     Subject: "{rag_packet['node']}"
-    Parallel Timeline Event: {parallel_event}
     Lens: {lens_name} — {lens_directive}
-    Primary Bottleneck: {rag_packet['primary_vector']['domain']} ({rag_packet['primary_vector']['power']})
-    Primary Protocol: {rag_packet['primary_protocol']['domain']} ({rag_packet['primary_protocol']['power']})
-    Old Resolution: {meanings['old_resolution']}
-    Resolution Map: {meanings['resolution_map']}
+    Demon: {pv['name']} ({pv['domain']}) | Era: {pv['historical_era']}
+    Angel: {pp['name']} ({pp['domain']})
 
-    Requirements:
-    - Keep dates and years in normal digits.
-    - Explicitly state the old resolution and show how the current resolution for "{rag_packet['node']}" builds on or corrects it.
+    Avoid repeating phrases across fields. Use {pv['name']} and {pp['name']} clearly.
 
     Return strictly valid JSON:
     {{
-      "modern_resolution": "current resolution explicitly tied to the old resolution",
-      "protocol": "actionable steps stating the old resolution and tying each step to the current resolution"
+      "modern_resolution": "how {pp['name']} addresses {pv['name']} for {rag_packet['node']} based on the historical fix",
+      "protocol": "concrete steps using {pp['name']} to counter {pv['name']}"
     }}
     """
     completion = nim_client.chat.completions.create(
         model=model_name,
         messages=[
-            {"role": "system", "content": "You explicitly state the old resolution and tie the new resolution to it. Output JSON only."},
+            {"role": "system", "content": "You provide non-repetitive resolution guidance referencing demon and angel names. Output JSON only."},
             {"role": "user", "content": prompt}
         ],
         response_format={"type": "json_object"},
@@ -635,24 +617,18 @@ def query_rag_instance(nim_client, model_name, lens_name, lens_directive, rag_pa
 
 
 def run_end_user_narratives(nim_client, node, calculated_metrics):
-    meanings = calculated_metrics["qualitative_meanings"]
-    primary_vector = calculated_metrics["mapped_bottlenecks_obj"][0]
-    primary_protocol = calculated_metrics["mapped_protocols_obj"][0]
-    parallel_event = primary_vector["historical_era"]
+    pv = calculated_metrics["mapped_bottlenecks_obj"][0]
+    pp = calculated_metrics["mapped_protocols_obj"][0]
 
     prompt = f"""
-    Write three clear paragraphs for "{node}" referencing parallel event "{parallel_event}" and bottleneck "{primary_vector['domain']}".
-    - Old resolution: {meanings['old_resolution']}
-    - Resolution chain: {meanings['resolution_map']}
-    - Stabilizing focus: {primary_protocol['domain']}
-
-    Keep dates and years in standard digits. Explicitly state the old resolution and tie the current resolution to it.
+    Write three short, non-overlapping paragraphs for "{node}" referencing demon {pv['name']} ({pv['domain']}),
+    era {pv['historical_era']}, and angel {pp['name']} ({pp['domain']}).
 
     Return strictly valid JSON:
     {{
-      "subject_overview": "overview of {node}, its bottleneck, and the old resolution",
-      "historical_and_modern_contrast": "contrast between {parallel_event}'s old resolution and {node}'s current state",
-      "action_protocol": "resolution steps for {node} explicitly tied to the old resolution"
+      "subject_overview": "what {pv['name']} means for {node} right now",
+      "historical_and_modern_contrast": "how {pv['historical_era']}'s old resolution compares to {pp['name']} today",
+      "action_protocol": "specific steps under {pp['name']} for {node}"
     }}
     """
 
@@ -662,7 +638,7 @@ def run_end_user_narratives(nim_client, node, calculated_metrics):
             completion = nim_client.chat.completions.create(
                 model=model_id,
                 messages=[
-                    {"role": "system", "content": "You write clear diagnostic paragraphs linking old resolutions to current resolutions with normal digit dates. Output JSON only."},
+                    {"role": "system", "content": "You write distinct, non-repetitive paragraphs using demon and angel names. Output JSON only."},
                     {"role": "user", "content": prompt}
                 ],
                 response_format={"type": "json_object"},
@@ -679,9 +655,11 @@ def run_end_user_narratives(nim_client, node, calculated_metrics):
 def synthesize_detailed_report(node, session_id, calculated_metrics, epoch_data, rag_results, narratives):
     modern = calculated_metrics["modern_uesp"]
     meanings = calculated_metrics["qualitative_meanings"]
-    primary_vector = calculated_metrics["mapped_bottlenecks_obj"][0]
-    primary_protocol = calculated_metrics["mapped_protocols_obj"][0]
-    parallel_event = primary_vector["historical_era"]
+    pv = calculated_metrics["mapped_bottlenecks_obj"][0]
+    pp = calculated_metrics["mapped_protocols_obj"][0]
+    parallel_event = pv["historical_era"]
+    demon_name = pv["name"]
+    angel_name = pp["name"]
     anchor = select_dynamic_prophetic_anchor(node, modern["tti"], modern["shi"], modern["delta"])
 
     raw_parallel = epoch_data.get("historical_parallel", "") if isinstance(epoch_data, dict) else ""
@@ -706,45 +684,25 @@ def synthesize_detailed_report(node, session_id, calculated_metrics, epoch_data,
             if isinstance(val, str) and val.strip():
                 extra_paragraphs.append(sanitize_prose(val))
 
-    cleaned_parallel = sanitize_prose(raw_parallel)
-    base_parallel = (
-        f"Parallel Event: {parallel_event} | Bottleneck ({node}): {primary_vector['domain']} ({primary_vector['power']}) | "
-        f"Old Resolution: {meanings['old_resolution']}"
+    best_parallel = sanitize_prose(raw_parallel) or (
+        f"{parallel_event} — {demon_name} ({pv['domain']}) mirrors {node}'s bottleneck in {pv['power'].lower()}."
     )
-    if cleaned_parallel and parallel_event.lower() in cleaned_parallel.lower():
-        best_parallel = f"{cleaned_parallel} — Old Resolution: {meanings['old_resolution']}"
-    else:
-        best_parallel = f"{base_parallel} {cleaned_parallel}".strip()
 
-    cleaned_era_res = sanitize_prose(raw_era_res)
-    if cleaned_era_res:
-        best_era_res = f"Old Resolution ({parallel_event}): {cleaned_era_res}"
-    else:
-        best_era_res = f"Old Resolution ({parallel_event}): {meanings['old_resolution']}"
+    best_era_res = sanitize_prose(raw_era_res) or meanings["old_resolution"]
 
-    cleaned_modern_res = sanitize_prose(raw_modern_res)
-    if cleaned_modern_res:
-        best_modern_res = (
-            f"Tied to Old Resolution ({parallel_event}): {cleaned_modern_res} "
-            f"Summary chain: {meanings['resolution_map']}"
-        )
-    else:
-        best_modern_res = f"Tied to Old Resolution ({parallel_event}): {meanings['resolution_map']}"
+    best_modern_res = sanitize_prose(raw_modern_res) or meanings["resolution_map"]
 
     cleaned_protocol = sanitize_prose(raw_protocol)
-    core_protocol = (
-        f"Old Resolution: {meanings['old_resolution']}\n\n"
-        f"Current Resolution Tied to Old Resolution: {cleaned_protocol or meanings['resolution_map']}"
+    protocol_intro = (
+        f"Counter {demon_name} in {node} using {angel_name} ({pp['domain']}): "
+        f"build on the historical discipline of {parallel_event} by pairing {pp['power'].lower()} with targeted bottleneck removal."
     )
-
+    final_protocol = cleaned_protocol or protocol_intro
     if extra_paragraphs:
-        final_protocol = core_protocol + "\n\n" + "\n\n".join(extra_paragraphs[:6])
-    else:
-        final_protocol = core_protocol
+        final_protocol = final_protocol + "\n\n" + "\n\n".join(extra_paragraphs[:3])
 
     clean_context = sanitize_prose(
-        f"Guided by {anchor['reference']}, this anchor links the old resolution from {parallel_event} "
-        f"to the current resolution for {node} across {primary_protocol['domain']}."
+        f"{anchor['reference']} anchors {angel_name} over {demon_name} as {node} moves from {parallel_event} to current execution."
     )
 
     return {
