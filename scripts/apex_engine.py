@@ -2,10 +2,11 @@ import os
 import json
 import re
 import math
+import asyncio
 import datetime
 import hashlib
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 from openai import OpenAI
 
 # Safe NumPy import with pure Python fallback
@@ -195,7 +196,7 @@ SCRIPTURE_ANCHOR_REPOSITORY = [
 ]
 
 # =====================================================================
-# 3. NIM MICROSERVICES MODEL POOLS (INTERNAL ENGINE USE ONLY)
+# 3. NIM MICROSERVICES MODEL POOLS & IN-MEMORY CACHE
 # =====================================================================
 EQUATION_NIM_MODELS = [
     "nvidia/nemotron-3.5-lightning-30b-a3b",
@@ -223,13 +224,16 @@ RAG_LENSES = [
     ("end_user_guidance_rag", "Give non-repetitive steps using the angel protocols to resolve the demon bottleneck.")
 ]
 
+_RESPONSE_CACHE = {}
+_EXECUTOR = ThreadPoolExecutor(max_workers=6)
+
 
 def get_nim_client():
     api_key = os.environ.get("NVIDIA_API_KEY") or os.environ.get("GROQ_API_KEY") or ""
     return OpenAI(
         base_url=os.getenv("NVIDIA_NIM_BASE_URL", "https://integrate.api.nvidia.com/v1"),
         api_key=api_key or "missing-key",
-        timeout=120.0
+        timeout=45.0
     )
 
 
@@ -238,7 +242,7 @@ def resolve_geo_node():
     node_id = "GAUTENG_PRIMARY_NODE"
     try:
         url = f"https://api.geoapify.com/v1/ipinfo?apiKey={geo_key}"
-        with urllib.request.urlopen(url, timeout=10) as resp:
+        with urllib.request.urlopen(url, timeout=4) as resp:
             if resp.status == 200:
                 g = json.loads(resp.read().decode("utf-8"))
                 city_name = (g.get("city") or {}).get("name", "KEMPTON_PARK")
@@ -410,7 +414,8 @@ def execute_nim_equations(nim_client, node_name, bottlenecks_count, protocols_co
                 model=model_name,
                 messages=[{"role": "system", "content": system_instruction}],
                 response_format={"type": "json_object"},
-                temperature=0.1
+                temperature=0.1,
+                max_tokens=200
             )
             output = clean_and_parse_json(completion.choices[0].message.content or "")
             shi_val = round(max(0.0, min(100.0, float(output.get("shi", fallback["shi"])))), 2)
@@ -577,10 +582,11 @@ def run_epoch_analysis(nim_client, node, calculated_metrics, rag_packet):
                 ],
                 response_format={"type": "json_object"},
                 temperature=0.35,
-                max_tokens=2200
+                max_tokens=900
             )
             parsed = clean_and_parse_json(completion.choices[0].message.content or "")
-            return parsed
+            if parsed:
+                return parsed
         except Exception as err:
             print(f"[WARN] Epoch NIM model ({model_id}): {str(err)}")
     return {}
@@ -610,8 +616,8 @@ def query_rag_instance(nim_client, model_name, lens_name, lens_directive, rag_pa
             {"role": "user", "content": prompt}
         ],
         response_format={"type": "json_object"},
-        temperature=0.4,
-        max_tokens=2500
+        temperature=0.35,
+        max_tokens=900
     )
     return clean_and_parse_json(completion.choices[0].message.content or "")
 
@@ -632,7 +638,6 @@ def run_end_user_narratives(nim_client, node, calculated_metrics):
     }}
     """
 
-    results = []
     for model_id in NARRATIVE_NIM_MODELS:
         try:
             completion = nim_client.chat.completions.create(
@@ -642,14 +647,15 @@ def run_end_user_narratives(nim_client, node, calculated_metrics):
                     {"role": "user", "content": prompt}
                 ],
                 response_format={"type": "json_object"},
-                temperature=0.4,
-                max_tokens=2500
+                temperature=0.35,
+                max_tokens=900
             )
             parsed = clean_and_parse_json(completion.choices[0].message.content or "")
-            results.append(parsed)
+            if parsed:
+                return [parsed]
         except Exception as err:
             print(f"[WARN] Narrative NIM model ({model_id}): {str(err)}")
-    return results
+    return []
 
 
 def synthesize_detailed_report(node, session_id, calculated_metrics, epoch_data, rag_results, narratives):
@@ -687,9 +693,7 @@ def synthesize_detailed_report(node, session_id, calculated_metrics, epoch_data,
     best_parallel = sanitize_prose(raw_parallel) or (
         f"{parallel_event} — {demon_name} ({pv['domain']}) mirrors {node}'s bottleneck in {pv['power'].lower()}."
     )
-
     best_era_res = sanitize_prose(raw_era_res) or meanings["old_resolution"]
-
     best_modern_res = sanitize_prose(raw_modern_res) or meanings["resolution_map"]
 
     cleaned_protocol = sanitize_prose(raw_protocol)
@@ -722,6 +726,71 @@ def synthesize_detailed_report(node, session_id, calculated_metrics, epoch_data,
     }
 
 
+async def _run_pipeline_async(node, session_id, bottlenecks_count, protocols_count):
+    cache_key = hashlib.sha256(f"{node}|{bottlenecks_count}|{protocols_count}".encode("utf-8")).hexdigest()
+    cached_base = _RESPONSE_CACHE.get(cache_key)
+
+    loop = asyncio.get_running_loop()
+    nim_client = get_nim_client()
+
+    if cached_base:
+        calculated_metrics = cached_base["calculated_metrics"]
+        rag_packet = build_rag_context_packet(node, session_id, calculated_metrics)
+        epoch_data = cached_base["epoch_data"]
+        rag_results = cached_base["rag_results"]
+        narratives = cached_base["narratives"]
+    else:
+        calculated_metrics = await loop.run_in_executor(
+            _EXECUTOR,
+            lambda: execute_chronos_timeline_sweep(node, bottlenecks_count, protocols_count, nim_client=nim_client)
+        )
+        rag_packet = build_rag_context_packet(node, session_id, calculated_metrics)
+
+        epoch_future = loop.run_in_executor(
+            _EXECUTOR,
+            lambda: run_epoch_analysis(nim_client, node, calculated_metrics, rag_packet)
+        )
+        rag_futures = [
+            loop.run_in_executor(
+                _EXECUTOR,
+                lambda m=NARRATIVE_NIM_MODELS[idx % len(NARRATIVE_NIM_MODELS)], l=lens_name, d=lens_directive: query_rag_instance(
+                    nim_client, m, l, d, rag_packet
+                )
+            )
+            for idx, (lens_name, lens_directive) in enumerate(RAG_LENSES)
+        ]
+        narrative_future = loop.run_in_executor(
+            _EXECUTOR,
+            lambda: run_end_user_narratives(nim_client, node, calculated_metrics)
+        )
+
+        epoch_data = await epoch_future
+        raw_rag = await asyncio.gather(*rag_futures, return_exceptions=True)
+        rag_results = []
+        for idx, item in enumerate(raw_rag):
+            if isinstance(item, Exception):
+                lens_name = RAG_LENSES[idx][0]
+                print(f"[WARN] RAG instance ({lens_name}): {str(item)}")
+            elif item:
+                rag_results.append(item)
+
+        raw_narratives = await narrative_future
+        narratives = raw_narratives if isinstance(raw_narratives, list) else []
+
+        _RESPONSE_CACHE[cache_key] = {
+            "calculated_metrics": calculated_metrics,
+            "epoch_data": epoch_data,
+            "rag_results": rag_results,
+            "narratives": narratives
+        }
+
+    audit_data = synthesize_detailed_report(
+        node, session_id, calculated_metrics, epoch_data, rag_results, narratives
+    )
+    audit_data["timestamp"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    return audit_data
+
+
 def execute_scan():
     node = os.getenv("TARGET_NODE", "Global Infrastructure")
     session_id = os.getenv("SESSION_ID", "manual_test")
@@ -729,46 +798,13 @@ def execute_scan():
     protocols_count = int(os.getenv("PROTOCOL_COUNT", "12"))
 
     try:
-        nim_client = get_nim_client()
-        calculated_metrics = execute_chronos_timeline_sweep(
-            node, bottlenecks_count, protocols_count, nim_client=nim_client
+        audit_data = asyncio.run(
+            _run_pipeline_async(node, session_id, bottlenecks_count, protocols_count)
         )
-        rag_packet = build_rag_context_packet(node, session_id, calculated_metrics)
 
-        epoch_data = run_epoch_analysis(nim_client, node, calculated_metrics, rag_packet)
-
-        rag_results = []
-        tasks = []
-        for idx, (lens_name, lens_directive) in enumerate(RAG_LENSES):
-            model_name = NARRATIVE_NIM_MODELS[idx % len(NARRATIVE_NIM_MODELS)]
-            tasks.append((model_name, lens_name, lens_directive))
-
-        with ThreadPoolExecutor(max_workers=min(len(tasks), 6)) as executor:
-            future_map = {
-                executor.submit(query_rag_instance, nim_client, m_name, l_name, l_dir, rag_packet): (m_name, l_name)
-                for m_name, l_name, l_dir in tasks
-            }
-            for future in as_completed(future_map):
-                m_name, l_name = future_map[future]
-                try:
-                    res = future.result()
-                    if res:
-                        rag_results.append(res)
-                except Exception as rag_err:
-                    print(f"[WARN] RAG instance ({m_name} / {l_name}): {str(rag_err)}")
-
-        narratives = run_end_user_narratives(nim_client, node, calculated_metrics)
-
-        audit_data = synthesize_detailed_report(
-            node, session_id, calculated_metrics, epoch_data, rag_results, narratives
-        )
-        audit_data['timestamp'] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-        os.makedirs('data', exist_ok=True)
-
+        os.makedirs("data", exist_ok=True)
         with open(f"data/session_{session_id}.json", "w") as f:
             json.dump(audit_data, f)
-
         with open("data/resonance_output.json", "w") as f:
             json.dump(audit_data, f)
 
