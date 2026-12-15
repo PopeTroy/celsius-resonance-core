@@ -233,7 +233,7 @@ NARRATIVE_NIM_MODELS = [
 
 RAG_LENSES = [
     ("historical_epoch_rag", "Derive the connection between the 5 spatial epochs + 1 temporal epoch across 586 AD to 1990 AD (and 528 AD to 2026 AD sweep), the mapped friction vector, its historical resolution, and the mapped stabilizing protocol."),
-    ("resonance_balance_rag", "Derive why SHI, TTI, and Delta vary across subjects and epochs from UGPE, LDOW, and QCAD guardrails."),
+    ("resonance_balance_rag", "Derive why SHI, TTI, and Delta vary across subjects and epochs from the screenshot health index equation, UGPE, LDOW, and QCAD guardrails."),
     ("end_user_guidance_rag", "Derive PhD-level, non-repetitive resolution reasoning and action steps from the calculated 5-spatial + 1-temporal metrics and stabilizing protocol.")
 ]
 
@@ -357,10 +357,67 @@ def compute_five_spatial_one_temporal_epochs(node_name, bottlenecks_count, proto
     }
 
 
-def derive_metrics_from_ugpe_ldow(ugpe_vector, ldow_ratio, stoichiometric_ratio, s_node, epoch_bundle):
+def compute_screenshot_shi(ugpe_vector, ldow_ratio, stoichiometric_ratio, s_node, epoch_bundle, demonic_freqs=None, angelic_freqs=None):
     """
-    Calculates SHI, TTI, and Delta directly from UGPE and LDOW outputs plus the
-    5 spatial epochs + 1 temporal epoch without clamping distinct inputs to identical constants.
+    Calculates SHI using the screenshot equation:
+      SHI = ((N * P) / (B * C)) * (F / T)
+    where:
+      N (Nodes)      = operational node factor derived from UGPE, spatial mean, and node hash/entropy
+      P (Protocols)  = optimal protocol factor derived from LDOW, angelic resonance, and temporal epoch
+      F (Filters)    = control filter factor derived from drift suppression / spatial coherence
+      T (Time/Space) = temporal-spatial constraint factor across 5 spatial epochs + 1 temporal epoch
+      B (Bottlenecks)= systemic bottleneck factor from ratio and demonic friction
+      C (Corruption) = corruption metric factor from entropy, spread, and friction
+    Returns both the raw screenshot ratio and a percentage-scaled SHI float.
+    """
+    d_freqs = demonic_freqs or [100.0]
+    a_freqs = angelic_freqs or [250.0]
+    d_mean = sum(d_freqs) / max(1, len(d_freqs))
+    a_mean = sum(a_freqs) / max(1, len(a_freqs))
+
+    safe_ugpe = max(0.05, float(ugpe_vector))
+    safe_ldow = max(0.05, float(ldow_ratio))
+    safe_s = max(0.5, float(s_node))
+    safe_ratio = max(0.05, float(stoichiometric_ratio))
+
+    s_mean = max(0.05, float(epoch_bundle.get("spatial_mean", 0.5)))
+    s_spread = max(0.0, float(epoch_bundle.get("spatial_spread", 0.1)))
+    t_epoch = max(0.05, float(epoch_bundle.get("temporal_epoch", 0.5)))
+
+    nodes_n = round(10.0 * safe_ugpe * (1.0 + s_mean) * (safe_s / 1.5), 4)
+    protocols_p = round(10.0 * safe_ldow * (1.0 + (a_mean / 500.0)) * (1.0 + t_epoch), 4)
+    filters_f = round(max(1.0, 20.0 * (1.0 + s_mean - (0.35 * s_spread))), 4)
+    time_space_t = round(max(1.0, 30.0 * t_epoch * (1.0 + (0.25 * s_spread))), 4)
+    bottlenecks_b = round(max(1.0, 15.0 * safe_ratio * (1.0 + (d_mean / 300.0))), 4)
+    corruption_c = round(max(1.0, 12.0 * safe_s * (1.0 + s_spread) * (1.0 + (d_mean / 600.0))), 4)
+
+    numerator = nodes_n * protocols_p
+    denominator = max(1e-6, bottlenecks_b * corruption_c)
+    raw_screenshot_index = (numerator / denominator) * (filters_f / time_space_t)
+
+    # Bounded dynamic float in [10.0, 99.98] driven directly by raw_screenshot_index
+    shi_scaled = 10.0 + (89.98 * (raw_screenshot_index / (1.0 + raw_screenshot_index)))
+    shi = round(max(10.0, min(99.98, shi_scaled)), 2)
+
+    return {
+        "shi": shi,
+        "raw_screenshot_index": round(raw_screenshot_index, 4),
+        "components": {
+            "N_nodes": nodes_n,
+            "P_protocols": protocols_p,
+            "F_filters": filters_f,
+            "T_time_space": time_space_t,
+            "B_bottlenecks": bottlenecks_b,
+            "C_corruption": corruption_c
+        }
+    }
+
+
+def derive_metrics_from_ugpe_ldow(ugpe_vector, ldow_ratio, stoichiometric_ratio, s_node, epoch_bundle, demonic_freqs=None, angelic_freqs=None):
+    """
+    Calculates SHI via the screenshot equation ((N * P) / (B * C)) * (F / T),
+    computes TTI from UGPE, LDOW, and the 5 spatial + 1 temporal epochs, and
+    computes Delta = |SHI - TTI|.
     """
     safe_ugpe = max(0.05, min(95.0, float(ugpe_vector)))
     safe_ldow = max(0.05, min(9.5, float(ldow_ratio)))
@@ -370,15 +427,16 @@ def derive_metrics_from_ugpe_ldow(ugpe_vector, ldow_ratio, stoichiometric_ratio,
     s_spread = epoch_bundle.get("spatial_spread", 0.1)
     t_epoch = epoch_bundle.get("temporal_epoch", 0.5)
 
-    shi_raw = (
-        28.0
-        + (26.0 * (safe_ugpe / (1.0 + (safe_ugpe * 0.25))))
-        + (22.0 * (safe_ldow / (1.0 + (safe_ldow * 0.35))))
-        + (13.5 * s_mean)
-        + (10.45 * t_epoch)
-        - (4.2 * s_spread)
+    shi_calc = compute_screenshot_shi(
+        safe_ugpe,
+        safe_ldow,
+        stoichiometric_ratio,
+        safe_s,
+        epoch_bundle,
+        demonic_freqs=demonic_freqs,
+        angelic_freqs=angelic_freqs
     )
-    shi = round(max(18.0, min(99.98, shi_raw)), 2)
+    shi = shi_calc["shi"]
 
     tti_raw = (
         22.0
@@ -396,13 +454,15 @@ def derive_metrics_from_ugpe_ldow(ugpe_vector, ldow_ratio, stoichiometric_ratio,
         "tti": tti,
         "delta": delta,
         "ugpe_vector": round(safe_ugpe, 4),
-        "ldow_ratio": round(safe_ldow, 4)
+        "ldow_ratio": round(safe_ldow, 4),
+        "screenshot_shi_detail": shi_calc
     }
 
 
 def deterministic_ugpe_ldow_equations(node_name, bottlenecks_count, protocols_count, demonic_freqs, angelic_freqs, s_node, epoch_bundle):
     """
-    Deterministic UGPE and LDOW calculation across 5 spatial epochs + 1 temporal epoch.
+    Deterministic UGPE and LDOW calculation across 5 spatial epochs + 1 temporal epoch,
+    feeding into the screenshot SHI equation.
     """
     b = max(1, bottlenecks_count)
     p = max(1, protocols_count)
@@ -434,7 +494,13 @@ def deterministic_ugpe_ldow_equations(node_name, bottlenecks_count, protocols_co
     ldow_ratio = round(max(0.20, min(4.5, (phi_einstein / kappa_q) * c_qg * (1.0 - (drift_tot * 0.22)))), 4)
 
     derived = derive_metrics_from_ugpe_ldow(
-        ugpe_vector, ldow_ratio, stoichiometric_ratio, s_node, epoch_bundle
+        ugpe_vector,
+        ldow_ratio,
+        stoichiometric_ratio,
+        s_node,
+        epoch_bundle,
+        demonic_freqs=demonic_freqs,
+        angelic_freqs=angelic_freqs
     )
 
     return {
@@ -443,6 +509,7 @@ def deterministic_ugpe_ldow_equations(node_name, bottlenecks_count, protocols_co
         "delta": derived["delta"],
         "ugpe_vector": derived["ugpe_vector"],
         "ldow_ratio": derived["ldow_ratio"],
+        "screenshot_shi_detail": derived["screenshot_shi_detail"],
         "drift_tot": round(drift_tot, 4),
         "stoichiometric_ratio": stoichiometric_ratio,
         "node_entropy_index": round(s_node, 3)
@@ -453,7 +520,7 @@ def execute_ugpe_ldow_nim_solver(nim_client, node_name, bottlenecks_count, proto
     """
     Dedicated NIM solver (Nemotron Lightning / Bolt / MiniMax / Qwen / Nemotron Super)
     that calculates UGPE and LDOW from the 5 spatial epochs + 1 temporal epoch and
-    derives SHI, TTI, and Delta directly from them.
+    derives SHI via the screenshot equation ((N * P) / (B * C)) * (F / T).
     """
     fallback = deterministic_ugpe_ldow_equations(
         node_name, bottlenecks_count, protocols_count, demonic_freqs, angelic_freqs, s_node, epoch_bundle
@@ -490,7 +557,13 @@ def execute_ugpe_ldow_nim_solver(nim_client, node_name, bottlenecks_count, proto
             ugpe_val = float(parsed.get("ugpe_vector", fallback["ugpe_vector"]))
             ldow_val = float(parsed.get("ldow_ratio", fallback["ldow_ratio"]))
             derived = derive_metrics_from_ugpe_ldow(
-                ugpe_val, ldow_val, fallback["stoichiometric_ratio"], s_node, epoch_bundle
+                ugpe_val,
+                ldow_val,
+                fallback["stoichiometric_ratio"],
+                s_node,
+                epoch_bundle,
+                demonic_freqs=demonic_freqs,
+                angelic_freqs=angelic_freqs
             )
             return {
                 "tti": derived["tti"],
@@ -498,6 +571,7 @@ def execute_ugpe_ldow_nim_solver(nim_client, node_name, bottlenecks_count, proto
                 "delta": derived["delta"],
                 "ugpe_vector": derived["ugpe_vector"],
                 "ldow_ratio": derived["ldow_ratio"],
+                "screenshot_shi_detail": derived["screenshot_shi_detail"],
                 "drift_tot": fallback["drift_tot"],
                 "stoichiometric_ratio": fallback["stoichiometric_ratio"],
                 "node_entropy_index": fallback["node_entropy_index"],
@@ -514,8 +588,8 @@ def execute_ugpe_ldow_nim_solver(nim_client, node_name, bottlenecks_count, proto
 
 def qcad_watchdog_guardrails(tti, shi, delta, ugpe_ldow, demonic_freqs, angelic_freqs, s_node, epoch_bundle):
     """
-    QCAD Watchdog & Non-Decoupling Guardrail: reconciles SHI, TTI, and Delta
-    against UGPE, LDOW, and the 5 spatial + 1 temporal epochs.
+    QCAD Watchdog & Non-Decoupling Guardrail: reconciles SHI (screenshot formula),
+    TTI, and Delta against UGPE, LDOW, and the 5 spatial + 1 temporal epochs.
     """
     d_mean = sum(demonic_freqs) / max(1, len(demonic_freqs))
     a_mean = sum(angelic_freqs) / max(1, len(angelic_freqs))
@@ -526,7 +600,9 @@ def qcad_watchdog_guardrails(tti, shi, delta, ugpe_ldow, demonic_freqs, angelic_
         ugpe_ldow.get("ldow_ratio", 1.0),
         stoich,
         s_node,
-        epoch_bundle
+        epoch_bundle,
+        demonic_freqs=demonic_freqs,
+        angelic_freqs=angelic_freqs
     )
 
     mismatched = (
@@ -556,6 +632,7 @@ def qcad_watchdog_guardrails(tti, shi, delta, ugpe_ldow, demonic_freqs, angelic_
         "locked_shi": locked_shi,
         "locked_tti": locked_tti,
         "locked_delta": locked_delta,
+        "screenshot_shi_detail": recomputed["screenshot_shi_detail"],
         "latent_potential": latent_potential,
         "entropy_dissipation": entropy_dissipation,
         "dynamic_coupling": dynamic_coupling,
@@ -569,8 +646,8 @@ def qcad_watchdog_guardrails(tti, shi, delta, ugpe_ldow, demonic_freqs, angelic_
 
 def describe_metrics_qualitatively(tti, shi, delta, ratio, entropy, mapped_bottlenecks=None, mapped_protocols=None, node_name="", guardrails=None, ugpe_ldow=None, epoch_bundle=None, era_year=843):
     """
-    Computes purely data- and math-driven summaries from the 5 spatial epochs +
-    1 temporal epoch, UGPE/LDOW/QCAD figures, and mapped vectors/protocols.
+    Computes purely data- and math-driven summaries from the screenshot SHI equation,
+    5 spatial epochs + 1 temporal epoch, UGPE/LDOW/QCAD figures, and mapped vectors/protocols.
     """
     mapped_bottlenecks = mapped_bottlenecks or []
     mapped_protocols = mapped_protocols or []
@@ -593,6 +670,7 @@ def describe_metrics_qualitatively(tti, shi, delta, ratio, entropy, mapped_bottl
 
     ugpe_val = ugpe_ldow.get("ugpe_vector")
     ldow_val = ugpe_ldow.get("ldow_ratio")
+    shi_comp = (guardrails.get("screenshot_shi_detail") or ugpe_ldow.get("screenshot_shi_detail") or {}).get("components", {})
     spatial_vals = epoch_bundle.get("spatial_epochs", [])
     temporal_val = epoch_bundle.get("temporal_epoch")
     coupling_val = guardrails.get("dynamic_coupling")
@@ -617,7 +695,8 @@ def describe_metrics_qualitatively(tti, shi, delta, ratio, entropy, mapped_bottl
     )
 
     resolution_map = (
-        f"For {node_name} across the 586 AD - 1990 AD historical window and 528 AD - 2026 AD sweep, UGPE ({ugpe_val}) and LDOW ({ldow_val}) over "
+        f"For {node_name} across the 586 AD - 1990 AD historical window and 528 AD - 2026 AD sweep, screenshot SHI "
+        f"((N*P)/(B*C))*(F/T) with components {shi_comp}, UGPE ({ugpe_val}), and LDOW ({ldow_val}) over "
         f"spatial epochs {spatial_vals} and temporal epoch {temporal_val} yield {relation_clause} with latent potential "
         f"{potential_val} and entropy dissipation {dissipation_val}. Applying {angel_name} ({p_domain}; {p_power.lower()}) "
         f"under QCAD coupling {coupling_val} and drift suppression {drift_val} links {era_year} AD dynamics to current execution.{sec_p_text}"
@@ -804,6 +883,7 @@ def run_epoch_analysis(nim_client, node, calculated_metrics, rag_packet):
     g = calculated_metrics["guardrails"]
     u = calculated_metrics["ugpe_ldow"]
     eb = calculated_metrics["epoch_bundle"]
+    shi_detail = g.get("screenshot_shi_detail") or u.get("screenshot_shi_detail") or {}
 
     epoch_prompt = f"""
     Subject: "{node}"
@@ -811,7 +891,7 @@ def run_epoch_analysis(nim_client, node, calculated_metrics, rag_packet):
     5 spatial epochs: {eb['spatial_epochs']} | 1 temporal epoch: {eb['temporal_epoch']}
     Friction vector: {demon_name} (freq={primary_vector['frequency']}, domain={primary_vector['domain']}, trait={primary_vector['power']})
     Stabilizing protocol: {angel_name} (chorus={primary_protocol['chorus']}, freq={primary_protocol['frequency']}, domain={primary_protocol['domain']}, trait={primary_protocol['power']})
-    Metrics: SHI={calculated_metrics['modern_uesp']['shi']}, TTI={calculated_metrics['modern_uesp']['tti']}, Delta={calculated_metrics['modern_uesp']['delta']}
+    Metrics: SHI={calculated_metrics['modern_uesp']['shi']} (screenshot formula ((N*P)/(B*C))*(F/T)={shi_detail}), TTI={calculated_metrics['modern_uesp']['tti']}, Delta={calculated_metrics['modern_uesp']['delta']}
     UGPE/LDOW: ugpe_vector={u['ugpe_vector']}, ldow_ratio={u['ldow_ratio']}, ratio={calculated_metrics['stoichiometric_ratio']}, entropy={calculated_metrics['node_entropy_index']}
     QCAD: coupling={g['dynamic_coupling']}, drift_suppression={g['drift_suppression']}, latent_potential={g['latent_potential']}, entropy_dissipation={g['entropy_dissipation']}
 
