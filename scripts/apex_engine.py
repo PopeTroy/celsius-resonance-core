@@ -196,41 +196,49 @@ SCRIPTURE_ANCHOR_REPOSITORY = [
 ]
 
 # =====================================================================
-# 3. DEDICATED NIM MODEL POOLS & IN-MEMORY CACHE
+# 3. EXPANDED NIM MODEL POOLS (NEMOTRON LIGHTNING, MINIMAX, QWEN, BIO)
 # =====================================================================
 UGPE_LDOW_NIM_MODELS = [
-    "nvidia/nemotron-3-super-120b-a12b",
     "nvidia/nemotron-3.5-lightning-30b-a3b",
-    "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "nvidia/nemotron-3.5-bolt-e4b",
+    "minimaxai/minimax-m3.1-flash",
+    "qwen/qwen4-35b-a3b",
+    "nvidia/nemotron-3-super-120b-a12b",
     "meta/llama-3.3-70b-instruct"
 ]
 
 EPOCH_NIM_MODELS = [
     "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "minimaxai/minimax-m3.1-flash",
+    "qwen/qwen4-35b-a3b",
     "nvidia/nemotron-3-super-120b-a12b"
 ]
 
 BIO_QUANTUM_NIM_MODELS = [
     "nvidia/bio-nemotron-70b",
-    "nvidia/nemotron-3-super-120b-a12b",
-    "meta/llama-3.3-70b-instruct"
+    "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "qwen/qwen4-35b-a3b",
+    "minimaxai/minimax-m3.1-flash",
+    "nvidia/nemotron-3-super-120b-a12b"
 ]
 
 NARRATIVE_NIM_MODELS = [
-    "meta/llama-3.3-70b-instruct",
+    "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "minimaxai/minimax-m3.1-flash",
+    "qwen/qwen4-35b-a3b",
     "qwen/qwen2.5-coder-32b-instruct",
-    "deepseek-ai/deepseek-r1-distill-llama-8b",
+    "meta/llama-3.3-70b-instruct",
     "mistralai/mixtral-8x22b-instruct-v0.1"
 ]
 
 RAG_LENSES = [
-    ("historical_epoch_rag", "Derive the connection between the mapped friction vector, its historical era across the 528 AD to present sweep, its historical resolution, and the mapped stabilizing protocol."),
-    ("resonance_balance_rag", "Derive why SHI, TTI, and Delta take their exact values from UGPE, LDOW, and QCAD guardrails for the subject."),
-    ("end_user_guidance_rag", "Derive PhD-level, non-repetitive resolution reasoning and action steps from the calculated metrics, historical era dynamics, and stabilizing protocol.")
+    ("historical_epoch_rag", "Derive the connection between the 5 spatial epochs + 1 temporal epoch across 528 AD to 2026 AD, the mapped friction vector, its historical resolution, and the mapped stabilizing protocol."),
+    ("resonance_balance_rag", "Derive why SHI, TTI, and Delta vary across subjects and epochs from UGPE, LDOW, and QCAD guardrails."),
+    ("end_user_guidance_rag", "Derive PhD-level, non-repetitive resolution reasoning and action steps from the calculated 5-spatial + 1-temporal metrics and stabilizing protocol.")
 ]
 
 _RESPONSE_CACHE = {}
-_EXECUTOR = ThreadPoolExecutor(max_workers=6)
+_EXECUTOR = ThreadPoolExecutor(max_workers=8)
 
 
 def get_nim_client():
@@ -295,8 +303,8 @@ def sanitize_prose(text):
 
 def extract_era_end_year(era_str):
     """
-    Extracts the last year in the historical era string (e.g., 1789 from '1750-1789 AD')
-    and normalizes against the 528 AD to 2026 AD sweep span.
+    Extracts the last year in the historical era string and normalizes along
+    the 528 AD to 2026 AD temporal sweep.
     """
     years = [int(y) for y in re.findall(r"\b(\d{3,4})\b", era_str or "")]
     era_year = years[-1] if years else 528
@@ -305,27 +313,80 @@ def extract_era_end_year(era_str):
     return era_year, round(progress, 4)
 
 
-def derive_metrics_from_ugpe_ldow(ugpe_vector, ldow_ratio, stoichiometric_ratio, s_node, era_progress=0.5):
+def compute_five_spatial_one_temporal_epochs(node_name, bottlenecks_count, protocols_count, demonic_freqs, angelic_freqs, s_node, era_year):
     """
-    Calculates SHI, TTI, and Delta directly from UGPE and LDOW outputs,
-    the bottleneck-to-protocol ratio, node entropy, and sweep progress.
+    Computes 5 spatial epochs + 1 temporal epoch across the 528 AD to 2026 AD sweep
+    so distinct subjects, counts, and eras produce distinct continuous projections.
     """
-    safe_ugpe = max(0.05, min(50.0, float(ugpe_vector)))
-    safe_ldow = max(0.10, min(5.0, float(ldow_ratio)))
+    node_hash = int(hashlib.sha256(node_name.encode("utf-8")).hexdigest(), 16)
+    d_mean = sum(demonic_freqs) / max(1, len(demonic_freqs))
+    a_mean = sum(angelic_freqs) / max(1, len(angelic_freqs))
+
+    spatial_epochs = []
+    for k in range(1, 6):
+        phase_shift = ((node_hash >> (k * 13)) & 0xFFFF) / 65535.0
+        freq_ratio = (d_mean + (k * 19.7)) / max(1.0, a_mean + (k * 31.3))
+        s_k = round(
+            0.25 + (0.65 * math.sin((k * 1.17) + (phase_shift * math.pi) + (s_node * 0.4)) ** 2)
+            + (0.12 * ((bottlenecks_count * k) % 7) / 7.0)
+            + (0.08 * math.tanh(freq_ratio)),
+            4
+        )
+        spatial_epochs.append(s_k)
+
+    temporal_span = max(1, 2026 - 528)
+    temporal_norm = max(0.0, min(1.0, (era_year - 528) / temporal_span))
+    temporal_jitter = (((node_hash >> 83) & 0x3FF) / 1023.0) * 0.14
+    temporal_epoch = round(
+        0.15 + (0.70 * temporal_norm) + (0.15 * ((protocols_count % 9) / 9.0)) + temporal_jitter,
+        4
+    )
+
+    spatial_mean = round(sum(spatial_epochs) / len(spatial_epochs), 4)
+    spatial_spread = round(max(spatial_epochs) - min(spatial_epochs), 4)
+
+    return {
+        "spatial_epochs": spatial_epochs,
+        "spatial_mean": spatial_mean,
+        "spatial_spread": spatial_spread,
+        "temporal_epoch": temporal_epoch,
+        "sweep_range": "528 AD - 2026 AD"
+    }
+
+
+def derive_metrics_from_ugpe_ldow(ugpe_vector, ldow_ratio, stoichiometric_ratio, s_node, epoch_bundle):
+    """
+    Calculates SHI, TTI, and Delta directly from UGPE and LDOW outputs plus the
+    5 spatial epochs + 1 temporal epoch without clamping distinct inputs to identical constants.
+    """
+    safe_ugpe = max(0.05, min(95.0, float(ugpe_vector)))
+    safe_ldow = max(0.05, min(9.5, float(ldow_ratio)))
     safe_s = max(0.5, min(5.0, float(s_node)))
 
-    ugpe_norm = 1.0 - math.exp(-safe_ugpe / 10.0)
-    ldow_norm = 1.0 - math.exp(-safe_ldow / 1.4)
-    shi = round(
-        max(20.0, min(99.99, 42.0 + (30.0 * ugpe_norm) + (22.0 * ldow_norm) + (5.99 * era_progress))),
-        2
-    )
+    s_mean = epoch_bundle.get("spatial_mean", 0.5)
+    s_spread = epoch_bundle.get("spatial_spread", 0.1)
+    t_epoch = epoch_bundle.get("temporal_epoch", 0.5)
 
-    pace_factor = safe_ldow / max(0.25, 1.0 + (stoichiometric_ratio * 0.25) + (safe_s * 0.05))
-    tti = round(
-        max(15.0, min(99.95, 34.0 + (44.0 * (1.0 - math.exp(-pace_factor))) + (16.0 * ugpe_norm) + (5.95 * (1.0 - era_progress * 0.4)))),
-        2
+    # Linear + rational coupling so variations in UGPE, LDOW, and the 5+1 epochs stay distinct
+    shi_raw = (
+        28.0
+        + (26.0 * (safe_ugpe / (1.0 + (safe_ugpe * 0.25))))
+        + (22.0 * (safe_ldow / (1.0 + (safe_ldow * 0.35))))
+        + (13.5 * s_mean)
+        + (10.45 * t_epoch)
+        - (4.2 * s_spread)
     )
+    shi = round(max(18.0, min(99.98, shi_raw)), 2)
+
+    tti_raw = (
+        22.0
+        + (24.0 * (safe_ldow / (1.0 + (stoichiometric_ratio * 0.35))))
+        + (19.0 * (safe_ugpe / (1.0 + (safe_s * 0.45))))
+        + (16.5 * t_epoch)
+        + (13.0 * (1.0 - abs(s_mean - t_epoch)))
+        + (7.95 * s_spread)
+    )
+    tti = round(max(14.0, min(99.94, tti_raw)), 2)
 
     delta = round(abs(shi - tti), 2)
     return {
@@ -337,10 +398,9 @@ def derive_metrics_from_ugpe_ldow(ugpe_vector, ldow_ratio, stoichiometric_ratio,
     }
 
 
-def deterministic_ugpe_ldow_equations(node_name, bottlenecks_count, protocols_count, demonic_freqs, angelic_freqs, s_node, era_progress=0.5):
+def deterministic_ugpe_ldow_equations(node_name, bottlenecks_count, protocols_count, demonic_freqs, angelic_freqs, s_node, epoch_bundle):
     """
-    Deterministic UGPE and LDOW calculation from frequency spectra, counts,
-    entropy index, and 528 AD to 2026 sweep progress.
+    Deterministic UGPE and LDOW calculation across 5 spatial epochs + 1 temporal epoch.
     """
     b = max(1, bottlenecks_count)
     p = max(1, protocols_count)
@@ -353,23 +413,26 @@ def deterministic_ugpe_ldow_equations(node_name, bottlenecks_count, protocols_co
         d_mean = sum(demonic_freqs) / max(1, len(demonic_freqs))
         a_mean = sum(angelic_freqs) / max(1, len(angelic_freqs))
 
-    drift_tot = min(0.95, max(0.01, ((b / max(1, b + p)) * 0.5) + (s_node * 0.08)))
-    shi_curv = max(0.2, 1.0 + (a_mean / 300.0))
-    phi_newton = max(0.25, 1.0 + (d_mean / 250.0))
-    s_omega = max(100.0, (d_mean * 250.0) + (a_mean * 150.0))
+    s_mean = epoch_bundle["spatial_mean"]
+    t_epoch = epoch_bundle["temporal_epoch"]
+
+    drift_tot = min(0.95, max(0.01, (stoichiometric_ratio * 0.22) + (s_node * 0.08) + (abs(s_mean - t_epoch) * 0.25)))
+    shi_curv = max(0.2, 0.85 + (a_mean / 240.0) + s_mean)
+    phi_newton = max(0.25, 0.80 + (d_mean / 210.0) + (1.0 - t_epoch * 0.35))
+    s_omega = max(100.0, (d_mean * 250.0) + (a_mean * 150.0) + (s_mean * 4000.0))
 
     ugpe_vector = round(
         0.52 * (shi_curv / phi_newton) * math.sqrt(s_omega / 10000.0) * (1.0 + drift_tot),
         4
     )
 
-    phi_einstein = min(1.5, max(0.3, 0.7 + (a_mean / 800.0)))
-    kappa_q = max(0.05, 0.12 + (stoichiometric_ratio * 0.04))
-    c_qg = min(1.5, max(0.35, 0.65 + (1.0 / (1.0 + stoichiometric_ratio))))
-    ldow_ratio = round(max(0.25, min(3.5, (phi_einstein / kappa_q) * c_qg * (1.0 - (drift_tot * 0.25)))), 4)
+    phi_einstein = min(2.5, max(0.25, 0.55 + (a_mean / 650.0) + (s_mean * 0.4)))
+    kappa_q = max(0.05, 0.11 + (stoichiometric_ratio * 0.045))
+    c_qg = min(2.2, max(0.25, 0.50 + t_epoch + (0.35 / (1.0 + stoichiometric_ratio))))
+    ldow_ratio = round(max(0.20, min(4.5, (phi_einstein / kappa_q) * c_qg * (1.0 - (drift_tot * 0.22)))), 4)
 
     derived = derive_metrics_from_ugpe_ldow(
-        ugpe_vector, ldow_ratio, stoichiometric_ratio, s_node, era_progress=era_progress
+        ugpe_vector, ldow_ratio, stoichiometric_ratio, s_node, epoch_bundle
     )
 
     return {
@@ -384,29 +447,28 @@ def deterministic_ugpe_ldow_equations(node_name, bottlenecks_count, protocols_co
     }
 
 
-def execute_ugpe_ldow_nim_solver(nim_client, node_name, bottlenecks_count, protocols_count, demonic_freqs, angelic_freqs, s_node, era_year=528, era_progress=0.0, node_id="GAUTENG_PRIMARY_NODE"):
+def execute_ugpe_ldow_nim_solver(nim_client, node_name, bottlenecks_count, protocols_count, demonic_freqs, angelic_freqs, s_node, epoch_bundle, era_year=528, node_id="GAUTENG_PRIMARY_NODE"):
     """
-    Dedicated NIM solver for UGPE and LDOW equations: computes ugpe_vector and
-    ldow_ratio from the subject, frequency spectrum, and sweep position, then
+    Dedicated NIM solver (Nemotron Lightning / Bolt / MiniMax / Qwen / Nemotron Super)
+    that calculates UGPE and LDOW from the 5 spatial epochs + 1 temporal epoch and
     derives SHI, TTI, and Delta directly from them.
     """
     fallback = deterministic_ugpe_ldow_equations(
-        node_name, bottlenecks_count, protocols_count, demonic_freqs, angelic_freqs, s_node, era_progress=era_progress
+        node_name, bottlenecks_count, protocols_count, demonic_freqs, angelic_freqs, s_node, epoch_bundle
     )
 
     prompt = f"""
     Compute UGPE (ugpe_vector) and LDOW (ldow_ratio) for subject "{node_name}" at node {node_id}.
-    Parameters: bottlenecks={bottlenecks_count}, protocols={protocols_count},
-    mean_friction_freq={round(sum(demonic_freqs)/len(demonic_freqs), 4)},
-    mean_protocol_freq={round(sum(angelic_freqs)/len(angelic_freqs), 4)},
-    entropy_index={round(s_node, 4)}, era_year={era_year}, sweep_progress={era_progress}.
-    Baseline UGPE={fallback['ugpe_vector']}, Baseline LDOW={fallback['ldow_ratio']}.
+    5 spatial epochs: {epoch_bundle['spatial_epochs']} (mean={epoch_bundle['spatial_mean']}, spread={epoch_bundle['spatial_spread']})
+    1 temporal epoch: {epoch_bundle['temporal_epoch']} (era_year={era_year}, sweep=528 AD to 2026 AD)
+    Counts: bottlenecks={bottlenecks_count}, protocols={protocols_count}, entropy={round(s_node, 4)}
+    Baseline UGPE={fallback['ugpe_vector']}, Baseline LDOW={fallback['ldow_ratio']}
 
     Return strictly valid JSON:
     {{
       "ugpe_vector": float,
       "ldow_ratio": float,
-      "audit_note": "concise derivation note from the supplied parameters"
+      "audit_note": "concise derivation note from the 5 spatial + 1 temporal epochs"
     }}
     """
 
@@ -415,18 +477,18 @@ def execute_ugpe_ldow_nim_solver(nim_client, node_name, bottlenecks_count, proto
             completion = nim_client.chat.completions.create(
                 model=model_name,
                 messages=[
-                    {"role": "system", "content": "Compute UGPE and LDOW strictly from the supplied subject parameters and sweep position. Output JSON only."},
+                    {"role": "system", "content": "Compute UGPE and LDOW strictly from the supplied 5 spatial epochs, 1 temporal epoch, and subject parameters. Output JSON only."},
                     {"role": "user", "content": prompt}
                 ],
                 response_format={"type": "json_object"},
-                temperature=0.1,
+                temperature=0.2,
                 max_tokens=260
             )
             parsed = clean_and_parse_json(completion.choices[0].message.content or "")
             ugpe_val = float(parsed.get("ugpe_vector", fallback["ugpe_vector"]))
             ldow_val = float(parsed.get("ldow_ratio", fallback["ldow_ratio"]))
             derived = derive_metrics_from_ugpe_ldow(
-                ugpe_val, ldow_val, fallback["stoichiometric_ratio"], s_node, era_progress=era_progress
+                ugpe_val, ldow_val, fallback["stoichiometric_ratio"], s_node, epoch_bundle
             )
             return {
                 "tti": derived["tti"],
@@ -448,11 +510,10 @@ def execute_ugpe_ldow_nim_solver(nim_client, node_name, bottlenecks_count, proto
     return fallback
 
 
-def qcad_watchdog_guardrails(tti, shi, delta, ugpe_ldow, demonic_freqs, angelic_freqs, s_node, era_progress=0.5):
+def qcad_watchdog_guardrails(tti, shi, delta, ugpe_ldow, demonic_freqs, angelic_freqs, s_node, epoch_bundle):
     """
     QCAD Watchdog & Non-Decoupling Guardrail: reconciles SHI, TTI, and Delta
-    against UGPE and LDOW and computes coupling, drift suppression, coherence,
-    and confinement parameters from the numeric inputs.
+    against UGPE, LDOW, and the 5 spatial + 1 temporal epochs.
     """
     d_mean = sum(demonic_freqs) / max(1, len(demonic_freqs))
     a_mean = sum(angelic_freqs) / max(1, len(angelic_freqs))
@@ -463,7 +524,7 @@ def qcad_watchdog_guardrails(tti, shi, delta, ugpe_ldow, demonic_freqs, angelic_
         ugpe_ldow.get("ldow_ratio", 1.0),
         stoich,
         s_node,
-        era_progress=era_progress
+        epoch_bundle
     )
 
     mismatched = (
@@ -504,15 +565,16 @@ def qcad_watchdog_guardrails(tti, shi, delta, ugpe_ldow, demonic_freqs, angelic_
     }
 
 
-def describe_metrics_qualitatively(tti, shi, delta, ratio, entropy, mapped_bottlenecks=None, mapped_protocols=None, node_name="", guardrails=None, ugpe_ldow=None, era_year=528, era_progress=0.0):
+def describe_metrics_qualitatively(tti, shi, delta, ratio, entropy, mapped_bottlenecks=None, mapped_protocols=None, node_name="", guardrails=None, ugpe_ldow=None, epoch_bundle=None, era_year=528):
     """
-    Computes purely data- and math-driven summaries from the mapped vectors,
-    protocols, era span (528 AD to era_year to 2026), and UGPE/LDOW/QCAD figures.
+    Computes purely data- and math-driven summaries from the 5 spatial epochs +
+    1 temporal epoch, UGPE/LDOW/QCAD figures, and mapped vectors/protocols.
     """
     mapped_bottlenecks = mapped_bottlenecks or []
     mapped_protocols = mapped_protocols or []
     guardrails = guardrails or {}
     ugpe_ldow = ugpe_ldow or {}
+    epoch_bundle = epoch_bundle or {}
 
     primary_b = mapped_bottlenecks[0]
     secondary_b = mapped_bottlenecks[1] if len(mapped_bottlenecks) > 1 else None
@@ -529,6 +591,8 @@ def describe_metrics_qualitatively(tti, shi, delta, ratio, entropy, mapped_bottl
 
     ugpe_val = ugpe_ldow.get("ugpe_vector")
     ldow_val = ugpe_ldow.get("ldow_ratio")
+    spatial_vals = epoch_bundle.get("spatial_epochs", [])
+    temporal_val = epoch_bundle.get("temporal_epoch")
     coupling_val = guardrails.get("dynamic_coupling")
     drift_val = guardrails.get("drift_suppression")
     potential_val = guardrails.get("latent_potential")
@@ -538,10 +602,10 @@ def describe_metrics_qualitatively(tti, shi, delta, ratio, entropy, mapped_bottl
     sec_p_text = f" Secondary protocol {secondary_p['name']} ({secondary_p['domain']}) reinforces stabilization." if secondary_p else ""
 
     old_resolution_summary = (
-        f"In {era} (sweep coordinate {era_year} AD, progress {era_progress} along 528-2026 AD), "
+        f"In {era} (year {era_year} AD along 528 AD to 2026 AD, spatial epochs {spatial_vals}, temporal epoch {temporal_val}), "
         f"{demon_name} governs {b_domain} through {b_power.lower()}.{sec_b_text} "
         f"Historical stabilization under that regime relied on structural and institutional controls matched to "
-        f"the constraints of {era_year} AD, leaving residual scaling sensitivity at ratio {ratio} and entropy {entropy}."
+        f"{era_year} AD constraints, leaving sensitivity at ratio {ratio} and entropy {entropy}."
     )
 
     relation_clause = (
@@ -551,10 +615,10 @@ def describe_metrics_qualitatively(tti, shi, delta, ratio, entropy, mapped_bottl
     )
 
     resolution_map = (
-        f"For {node_name} across the 528 AD to 2026 AD sweep, UGPE ({ugpe_val}) and LDOW ({ldow_val}) yield "
-        f"{relation_clause} with latent potential {potential_val} and entropy dissipation {dissipation_val}. "
-        f"Applying {angel_name} ({p_domain}; {p_power.lower()}) under QCAD coupling {coupling_val} and "
-        f"drift suppression {drift_val} links {era_year} AD dynamics to current execution.{sec_p_text}"
+        f"For {node_name} across the 528 AD to 2026 AD sweep, UGPE ({ugpe_val}) and LDOW ({ldow_val}) over "
+        f"spatial epochs {spatial_vals} and temporal epoch {temporal_val} yield {relation_clause} with latent potential "
+        f"{potential_val} and entropy dissipation {dissipation_val}. Applying {angel_name} ({p_domain}; {p_power.lower()}) "
+        f"under QCAD coupling {coupling_val} and drift suppression {drift_val} links {era_year} AD dynamics to current execution.{sec_p_text}"
     )
 
     return {
@@ -604,8 +668,11 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
             "string": f"Angelic Protocol #{a[0]} {a[1]} ({a[2]}): {a[5]}"
         })
 
-    era_year, era_progress = extract_era_end_year(mapped_bottlenecks[0]["historical_era"])
+    era_year, _ = extract_era_end_year(mapped_bottlenecks[0]["historical_era"])
     s_node = 1.05 + ((node_hash % 1400) / 1000.0)
+    epoch_bundle = compute_five_spatial_one_temporal_epochs(
+        node_name, b, p, demonic_freqs, angelic_freqs, s_node, era_year
+    )
     node_id = resolve_geo_node()
     client_to_use = nim_client or get_nim_client()
 
@@ -617,8 +684,8 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
         demonic_freqs,
         angelic_freqs,
         s_node,
+        epoch_bundle,
         era_year=era_year,
-        era_progress=era_progress,
         node_id=node_id
     )
 
@@ -630,7 +697,7 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
         demonic_freqs,
         angelic_freqs,
         s_node,
-        era_progress=era_progress
+        epoch_bundle
     )
 
     final_shi = guardrails["locked_shi"]
@@ -648,15 +715,15 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
         node_name=node_name,
         guardrails=guardrails,
         ugpe_ldow=ugpe_ldow,
-        era_year=era_year,
-        era_progress=era_progress
+        epoch_bundle=epoch_bundle,
+        era_year=era_year
     )
 
     return {
         "bottlenecks_found": b,
         "protocols_applied": p,
         "era_year": era_year,
-        "era_progress": era_progress,
+        "epoch_bundle": epoch_bundle,
         "stoichiometric_ratio": ugpe_ldow["stoichiometric_ratio"],
         "node_entropy_index": ugpe_ldow["node_entropy_index"],
         "equation_solver_model": ugpe_ldow["solver_model"],
@@ -702,7 +769,7 @@ def build_rag_context_packet(node, session_id, calculated_metrics):
         "session_id": session_id,
         "epoch_span": "528 AD - 2026 AD",
         "era_year": calculated_metrics["era_year"],
-        "era_progress": calculated_metrics["era_progress"],
+        "epoch_bundle": calculated_metrics["epoch_bundle"],
         "primary_vector": primary_vector,
         "primary_protocol": primary_protocol,
         "all_bottlenecks": calculated_metrics["mapped_bottlenecks"],
@@ -722,10 +789,12 @@ def run_epoch_analysis(nim_client, node, calculated_metrics, rag_packet):
     angel_name = primary_protocol["name"]
     g = calculated_metrics["guardrails"]
     u = calculated_metrics["ugpe_ldow"]
+    eb = calculated_metrics["epoch_bundle"]
 
     epoch_prompt = f"""
     Subject: "{node}"
-    Sweep span: 528 AD to 2026 AD | Era: {parallel_event} (year {calculated_metrics['era_year']}, progress {calculated_metrics['era_progress']})
+    Sweep span: 528 AD to 2026 AD | Era: {parallel_event} (year {calculated_metrics['era_year']})
+    5 spatial epochs: {eb['spatial_epochs']} | 1 temporal epoch: {eb['temporal_epoch']}
     Friction vector: {demon_name} (freq={primary_vector['frequency']}, domain={primary_vector['domain']}, trait={primary_vector['power']})
     Stabilizing protocol: {angel_name} (chorus={primary_protocol['chorus']}, freq={primary_protocol['frequency']}, domain={primary_protocol['domain']}, trait={primary_protocol['power']})
     Metrics: SHI={calculated_metrics['modern_uesp']['shi']}, TTI={calculated_metrics['modern_uesp']['tti']}, Delta={calculated_metrics['modern_uesp']['delta']}
@@ -735,7 +804,7 @@ def run_epoch_analysis(nim_client, node, calculated_metrics, rag_packet):
     Deduce from these exact values:
     1. historical_parallel: "{parallel_event}"
     2. era_resolution: why the bottleneck in {parallel_event} arose and how stabilization functioned at {calculated_metrics['era_year']} AD.
-    3. modern_resolution: why UGPE, LDOW, and QCAD produced SHI, TTI, and Delta for "{node}" and why {angel_name} is structurally effective or operates as a theoretical framework.
+    3. modern_resolution: why UGPE, LDOW, 5 spatial epochs + 1 temporal epoch, and QCAD produced SHI, TTI, and Delta for "{node}" and why {angel_name} is structurally effective or operates as a theoretical framework.
 
     Return strictly valid JSON:
     {{
@@ -750,7 +819,7 @@ def run_epoch_analysis(nim_client, node, calculated_metrics, rag_packet):
             completion = nim_client.chat.completions.create(
                 model=model_id,
                 messages=[
-                    {"role": "system", "content": "Deduce every statement directly from the provided mathematical parameters and historical sweep data. Do not invent external scenarios or examples. Output JSON only."},
+                    {"role": "system", "content": "Deduce every statement directly from the provided mathematical parameters, 5 spatial + 1 temporal epochs, and historical sweep data. Do not invent external scenarios or examples. Output JSON only."},
                     {"role": "user", "content": epoch_prompt}
                 ],
                 response_format={"type": "json_object"},
@@ -768,24 +837,26 @@ def run_epoch_analysis(nim_client, node, calculated_metrics, rag_packet):
 
 def run_bio_quantum_analysis(nim_client, node, calculated_metrics, rag_packet):
     """
-    Uses NVIDIA biology/quantum/foundation NIM models to deduce coupled stability
-    and confinement dynamics directly from the calculated numbers and sweep era.
+    Uses bio/quantum/foundation/Qwen/MiniMax/Nemotron NIM models to deduce coupled
+    stability and confinement dynamics directly from the calculated numbers and sweep era.
     """
     pv = rag_packet["primary_vector"]
     pp = rag_packet["primary_protocol"]
     g = calculated_metrics["guardrails"]
     u = calculated_metrics["ugpe_ldow"]
+    eb = calculated_metrics["epoch_bundle"]
 
     bio_prompt = f"""
     Subject: "{node}"
-    Sweep span: 528 AD to 2026 AD | Era: {pv['historical_era']} (year {calculated_metrics['era_year']}, progress {calculated_metrics['era_progress']})
+    Sweep span: 528 AD to 2026 AD | Era: {pv['historical_era']} (year {calculated_metrics['era_year']})
+    5 spatial epochs: {eb['spatial_epochs']} | 1 temporal epoch: {eb['temporal_epoch']}
     Friction vector: {pv['name']} ({pv['domain']}, freq={pv['frequency']})
     Stabilizing protocol: {pp['name']} ({pp['domain']}, chorus={pp['chorus']}, freq={pp['frequency']})
     UGPE/LDOW: ugpe_vector={u['ugpe_vector']}, ldow_ratio={u['ldow_ratio']}
     Derived Metrics: SHI={calculated_metrics['modern_uesp']['shi']}, TTI={calculated_metrics['modern_uesp']['tti']}, Delta={calculated_metrics['modern_uesp']['delta']}
     QCAD Guardrails: coupling={g['dynamic_coupling']}, drift_suppression={g['drift_suppression']}, chsh_bound={g['chsh_bound']}, confinement_scale_nm={g['confinement_scale_nm']}, latent_potential={g['latent_potential']}, entropy_dissipation={g['entropy_dissipation']}
 
-    Deduce from these exact numbers how structural coupling, drift suppression, and confinement scale govern "{node}" under {pp['name']} and state whether this acts as an operational mechanism or theoretical framework given the parameter values.
+    Deduce from these exact numbers how structural coupling, drift suppression, confinement scale, and the 5 spatial + 1 temporal epochs govern "{node}" under {pp['name']} and state whether this acts as an operational mechanism or theoretical framework given the parameter values.
 
     Return strictly valid JSON:
     {{
@@ -818,9 +889,11 @@ def query_rag_instance(nim_client, model_name, lens_name, lens_directive, rag_pa
     pp = rag_packet["primary_protocol"]
     g = rag_packet["guardrails"]
     u = rag_packet["ugpe_ldow"]
+    eb = rag_packet["epoch_bundle"]
     prompt = f"""
     Subject: "{rag_packet['node']}"
-    Sweep span: 528 AD to 2026 AD | Era: {pv['historical_era']} (year {rag_packet['era_year']}, progress {rag_packet['era_progress']})
+    Sweep span: 528 AD to 2026 AD | Era: {pv['historical_era']} (year {rag_packet['era_year']})
+    5 spatial epochs: {eb['spatial_epochs']} | 1 temporal epoch: {eb['temporal_epoch']}
     Lens: {lens_name} — {lens_directive}
     Friction vector: {pv['name']} ({pv['domain']}, freq={pv['frequency']}, power={pv['power']})
     Stabilizing protocol: {pp['name']} ({pp['domain']}, chorus={pp['chorus']}, freq={pp['frequency']}, power={pp['power']})
@@ -831,7 +904,7 @@ def query_rag_instance(nim_client, model_name, lens_name, lens_directive, rag_pa
 
     Return strictly valid JSON:
     {{
-      "modern_resolution": "deduction of why UGPE and LDOW produced SHI, TTI, and Delta and how {pp['name']} counters {pv['name']} for {rag_packet['node']}",
+      "modern_resolution": "deduction of why UGPE, LDOW, and the 5 spatial + 1 temporal epochs produced SHI, TTI, and Delta and how {pp['name']} counters {pv['name']} for {rag_packet['node']}",
       "protocol": "deduced execution steps using {pp['name']} and QCAD/UGPE/LDOW parameters to resolve {pv['name']}"
     }}
     """
@@ -853,10 +926,12 @@ def run_end_user_narratives(nim_client, node, calculated_metrics):
     pp = calculated_metrics["mapped_protocols_obj"][0]
     g = calculated_metrics["guardrails"]
     u = calculated_metrics["ugpe_ldow"]
+    eb = calculated_metrics["epoch_bundle"]
 
     prompt = f"""
     Subject: "{node}"
-    Sweep span: 528 AD to 2026 AD | Era: {pv['historical_era']} (year {calculated_metrics['era_year']}, progress {calculated_metrics['era_progress']})
+    Sweep span: 528 AD to 2026 AD | Era: {pv['historical_era']} (year {calculated_metrics['era_year']})
+    5 spatial epochs: {eb['spatial_epochs']} | 1 temporal epoch: {eb['temporal_epoch']}
     Friction vector: {pv['name']} ({pv['domain']}, freq={pv['frequency']})
     Stabilizing protocol: {pp['name']} ({pp['domain']}, chorus={pp['chorus']}, freq={pp['frequency']})
     UGPE/LDOW: ugpe_vector={u['ugpe_vector']}, ldow_ratio={u['ldow_ratio']}, ratio={calculated_metrics['stoichiometric_ratio']}, entropy={calculated_metrics['node_entropy_index']}
@@ -865,7 +940,7 @@ def run_end_user_narratives(nim_client, node, calculated_metrics):
 
     Deduce three non-overlapping paragraphs strictly from these values without examples:
     {{
-      "subject_overview": "why the UGPE and LDOW calculations yield SHI, TTI, and Delta for {node} under {pv['name']}",
+      "subject_overview": "why the UGPE, LDOW, and 5 spatial + 1 temporal epoch calculations yield SHI, TTI, and Delta for {node} under {pv['name']}",
       "historical_and_modern_contrast": "how the {calculated_metrics['era_year']} AD sweep position and historical resolution relate to {pp['name']} and its theoretical vs. empirical standing",
       "action_protocol": "protocol steps deduced from {pp['name']} and the QCAD/UGPE/LDOW values for {node}"
     }}
@@ -935,6 +1010,7 @@ def synthesize_detailed_report(node, session_id, calculated_metrics, epoch_data,
     protocol_intro = (
         f"Execute {angel_name} ({pp['domain']}) against {demon_name} ({pv['domain']}) for {node} "
         f"using UGPE ({calculated_metrics['ugpe_ldow']['ugpe_vector']}), LDOW ({calculated_metrics['ugpe_ldow']['ldow_ratio']}), "
+        f"5 spatial epochs {calculated_metrics['epoch_bundle']['spatial_epochs']}, temporal epoch {calculated_metrics['epoch_bundle']['temporal_epoch']}, "
         f"and QCAD coupling ({calculated_metrics['guardrails']['dynamic_coupling']}) across the 528 AD to 2026 AD sweep."
     )
     final_protocol = cleaned_protocol or protocol_intro
