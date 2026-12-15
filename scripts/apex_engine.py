@@ -211,6 +211,12 @@ EPOCH_NIM_MODELS = [
     "nvidia/nemotron-3-super-120b-a12b"
 ]
 
+BIO_QUANTUM_NIM_MODELS = [
+    "nvidia/bio-nemotron-70b",
+    "nvidia/nemotron-3-super-120b-a12b",
+    "meta/llama-3.3-70b-instruct"
+]
+
 NARRATIVE_NIM_MODELS = [
     "meta/llama-3.3-70b-instruct",
     "qwen/qwen2.5-coder-32b-instruct",
@@ -219,9 +225,9 @@ NARRATIVE_NIM_MODELS = [
 ]
 
 RAG_LENSES = [
-    ("historical_epoch_rag", "Connect the demon names and vectors to historical epoch bottleneck and old resolution to the angel name and protocol's resolution."),
-    ("resonance_balance_rag", "Use TTI, SHI, calculated by the model above along with the Delta differential, with the demon and angel names to explain the balance and resolution."),
-    ("end_user_guidance_rag", "Give in-depth PHD eloquent non-repetitive steps using the angel protocols to resolve the demon related to the epoch bottleneck.")
+    ("historical_epoch_rag", "Connect the demon names and vectors across the 528 AD to present sweep and old resolution to the angel name and protocol resolution."),
+    ("resonance_balance_rag", "Use TTI, SHI, Delta, and the non-decoupling guardrails with the demon and angel names to explain balance and resolution."),
+    ("end_user_guidance_rag", "Deliver eloquent, non-repetitive guidance using the angel protocols and bio-quantum structural stability to resolve the demon bottleneck.")
 ]
 
 _RESPONSE_CACHE = {}
@@ -288,14 +294,56 @@ def sanitize_prose(text):
     return cleaned
 
 
-def describe_metrics_qualitatively(tti, shi, delta, ratio, entropy, mapped_bottlenecks=None, mapped_protocols=None, node_name="Subject"):
+def compute_non_decoupling_guardrails(tti, shi, delta, demonic_freqs, angelic_freqs, s_node):
     """
-    Uses mapped demon and angel names plus TTI, SHI, and Delta to describe:
-    - the historical bottleneck and old resolution (without repeating it everywhere), and
-    - a non-repetitive resolution path for the subject.
+    Computes the QCAD / non-decoupling guardrail metrics so latent dynamics,
+    coupling, token overwrite, dimensional drift suppression, CHSH coherence,
+    and quantum-dot confinement stay bounded without decoupling or drift.
+    """
+    d_mean = sum(demonic_freqs) / max(1, len(demonic_freqs))
+    a_mean = sum(angelic_freqs) / max(1, len(angelic_freqs))
+
+    # 1. Coupled Latent Potential & Entropy Dissipation
+    latent_potential = round(max(0.05, (shi / 100.0) * (1.0 + (a_mean / 600.0)) - (delta / 250.0)), 4)
+    entropy_dissipation = round(max(0.01, (s_node * 0.08) + (d_mean / 1200.0)), 4)
+
+    # 2. Non-Vanishing Dynamic Coupling Coefficient (strictly > 0 floor)
+    coupling_floor = 0.15
+    dynamic_coupling = round(max(coupling_floor, min(0.99, 0.45 + ((shi - delta) / 200.0))), 4)
+
+    # 3. Energy-Based Token Overwrite & Attractor Flow
+    token_overwrite_energy = round(max(0.10, (tti / 100.0) * dynamic_coupling * (1.0 + (a_mean / 800.0))), 4)
+
+    # 4. Lindblad Dimensional Drift Suppression
+    drift_suppression = round(max(0.25, min(0.99, 1.0 - (delta / 120.0) - (s_node * 0.03))), 4)
+
+    # 5. CHSH / Coherence Bound (bounded <= 2.8284)
+    chsh_bound = round(min(2.8284, 2.0 + (0.8284 * (shi / 100.0) * drift_suppression)), 4)
+
+    # 6. Brus Quantum-Dot Isomeric Confinement (effective radius scale in nm)
+    confinement_scale_nm = round(max(1.2, min(12.0, 2.0 + (s_node * 1.5) + (delta / 25.0))), 3)
+
+    return {
+        "latent_potential": latent_potential,
+        "entropy_dissipation": entropy_dissipation,
+        "dynamic_coupling": dynamic_coupling,
+        "token_overwrite_energy": token_overwrite_energy,
+        "drift_suppression": drift_suppression,
+        "chsh_bound": chsh_bound,
+        "confinement_scale_nm": confinement_scale_nm,
+        "coupled_to_manifold": True
+    }
+
+
+def describe_metrics_qualitatively(tti, shi, delta, ratio, entropy, mapped_bottlenecks=None, mapped_protocols=None, node_name="Subject", guardrails=None):
+    """
+    Uses mapped demon and angel names plus TTI, SHI, Delta, and guardrail projections
+    to build the parallel era header (stopping right after the date range), the historical
+    resolution, and a non-repetitive current resolution for the subject.
     """
     mapped_bottlenecks = mapped_bottlenecks or []
     mapped_protocols = mapped_protocols or []
+    guardrails = guardrails or {}
 
     primary_b = mapped_bottlenecks[0] if mapped_bottlenecks else {}
     secondary_b = mapped_bottlenecks[1] if len(mapped_bottlenecks) > 1 else None
@@ -315,36 +363,44 @@ def describe_metrics_qualitatively(tti, shi, delta, ratio, entropy, mapped_bottl
         f" supported by {secondary_p['name']} ({secondary_p['domain']})" if secondary_p else ""
     )
 
+    # Ends right after the parallel era date range—nothing added afterwards
+    parallel_era_header = era
+
     old_resolution_summary = (
-        f"During {era}, {demon_name} ({b_domain}) was historically addressed by establishing formal engineering "
-        f"standards, capacity reserves, and coordinated oversight—a fix that stabilized immediate strain but left "
-        f"recurring pressures when demand scaled."
+        f"During {era}, {demon_name} ({b_domain}) was addressed through formal standards, "
+        f"structured oversight, and capacity reserves that stabilized immediate strain while leaving "
+        f"long-term scaling pressures unresolved."
     )
 
     if shi > tti:
         direction_note = (
-            f"For {node_name}, SHI ({shi}) leads TTI ({tti}) by {delta}, meaning structural capacity exists "
-            f"but {demon_name}{secondary_demon_clause} is slowing execution."
+            f"For {node_name}, SHI ({shi}) leads TTI ({tti}) by {delta}, indicating underlying capacity "
+            f"while {demon_name}{secondary_demon_clause} constrains execution."
         )
     elif tti > shi:
         direction_note = (
-            f"For {node_name}, TTI ({tti}) leads SHI ({shi}) by {delta}, meaning execution is pushing ahead of "
-            f"core resilience where {demon_name}{secondary_demon_clause} can introduce strain."
+            f"For {node_name}, TTI ({tti}) leads SHI ({shi}) by {delta}, indicating execution velocity "
+            f"outpacing structural resilience where {demon_name}{secondary_demon_clause} can introduce drift."
         )
     else:
         direction_note = (
-            f"For {node_name}, TTI ({tti}) and SHI ({shi}) sit level (delta {delta}), keeping execution and "
-            f"resilience evenly matched under {demon_name}{secondary_demon_clause}."
+            f"For {node_name}, TTI ({tti}) and SHI ({shi}) are balanced (delta {delta}) under "
+            f"{demon_name}{secondary_demon_clause}."
         )
 
+    coupling_val = guardrails.get("dynamic_coupling", 0.5)
+    drift_val = guardrails.get("drift_suppression", 0.8)
+
     resolution_map = (
-        f"{direction_note} Applying {angel_name} ({p_domain}){secondary_angel_clause} carries forward the "
-        f"standards-based discipline from {demon_name}'s era while targeting {node_name}'s active bottlenecks directly."
+        f"{direction_note} Applying {angel_name} ({p_domain}){secondary_angel_clause} preserves "
+        f"non-decoupled alignment (coupling {coupling_val}, drift suppression {drift_val}) while turning "
+        f"the historical lesson of {demon_name}'s era into targeted execution for {node_name}."
     )
 
     return {
         "demon_name": demon_name,
         "angel_name": angel_name,
+        "parallel_era_header": parallel_era_header,
         "old_resolution": old_resolution_summary,
         "resolution_map": resolution_map
     }
@@ -481,6 +537,15 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
         client_to_use, node_name, b, p, demonic_freqs, angelic_freqs, s_node, node_id=node_id
     )
 
+    guardrails = compute_non_decoupling_guardrails(
+        solved["tti"],
+        solved["shi"],
+        solved["delta"],
+        demonic_freqs,
+        angelic_freqs,
+        s_node
+    )
+
     meanings = describe_metrics_qualitatively(
         solved["tti"],
         solved["shi"],
@@ -489,7 +554,8 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
         solved["node_entropy_index"],
         mapped_bottlenecks=mapped_bottlenecks,
         mapped_protocols=mapped_protocols,
-        node_name=node_name
+        node_name=node_name,
+        guardrails=guardrails
     )
 
     return {
@@ -498,6 +564,7 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
         "stoichiometric_ratio": solved["stoichiometric_ratio"],
         "node_entropy_index": solved["node_entropy_index"],
         "equation_solver_model": solved["solver_model"],
+        "guardrails": guardrails,
         "qualitative_meanings": meanings,
         "mapped_bottlenecks": [mb["string"] for mb in mapped_bottlenecks],
         "mapped_bottlenecks_obj": mapped_bottlenecks,
@@ -542,6 +609,7 @@ def build_rag_context_packet(node, session_id, calculated_metrics):
         "primary_protocol": primary_protocol,
         "all_bottlenecks": calculated_metrics["mapped_bottlenecks"],
         "all_protocols": calculated_metrics["mapped_protocols"],
+        "guardrails": calculated_metrics["guardrails"],
         "qualitative_state_meanings": meanings,
         "scripture_anchor": anchor
     }
@@ -553,20 +621,25 @@ def run_epoch_analysis(nim_client, node, calculated_metrics, rag_packet):
     parallel_event = primary_vector["historical_era"]
     demon_name = primary_vector["name"]
     angel_name = primary_protocol["name"]
+    g = calculated_metrics["guardrails"]
 
     epoch_prompt = f"""
-    Analyze "{parallel_event}" for "{node}" using demon vector {demon_name} ({primary_vector['domain']})
-    and angel protocol {angel_name} ({primary_protocol['domain']}), with TTI={calculated_metrics['modern_uesp']['tti']},
-    SHI={calculated_metrics['modern_uesp']['shi']}, Delta={calculated_metrics['modern_uesp']['delta']}.
+    Using the 528 AD to present sweep and guardrail projections (coupling={g['dynamic_coupling']},
+    drift_suppression={g['drift_suppression']}, confinement_scale_nm={g['confinement_scale_nm']}) for "{node}"
+    with TTI={calculated_metrics['modern_uesp']['tti']}, SHI={calculated_metrics['modern_uesp']['shi']},
+    and Delta={calculated_metrics['modern_uesp']['delta']}:
+    - Demon: {demon_name} ({primary_vector['domain']})
+    - Parallel era: {parallel_event}
+    - Angel: {angel_name} ({primary_protocol['domain']})
 
-    Write three distinct, non-repetitive fields:
-    1. historical_parallel: name {demon_name}, {parallel_event}, and {node}'s matching bottleneck.
-    2. era_resolution: explain the old resolution from {parallel_event} without repeating it elsewhere.
-    3. modern_resolution: explain how {angel_name} resolves {demon_name} for {node} tied to the old resolution, without repeating the era text verbatim.
+    Write eloquent, non-repetitive fields:
+    1. historical_parallel: state "{parallel_event}" cleanly without adding extra text after the date range.
+    2. era_resolution: explain how {demon_name}'s historical bottleneck was resolved in {parallel_event}.
+    3. modern_resolution: explain how {angel_name} resolves {node}'s current state tied to that historical resolution and guardrail stability.
 
     Return strictly valid JSON:
     {{
-      "historical_parallel": "...",
+      "historical_parallel": "{parallel_event}",
       "era_resolution": "...",
       "modern_resolution": "..."
     }}
@@ -577,7 +650,7 @@ def run_epoch_analysis(nim_client, node, calculated_metrics, rag_packet):
             completion = nim_client.chat.completions.create(
                 model=model_id,
                 messages=[
-                    {"role": "system", "content": "You write concise, non-repetitive historical and resolution analysis using demon and angel names. Output JSON only."},
+                    {"role": "system", "content": "You write eloquent, non-repetitive diagnostic analysis grounded in 528 AD-present projections, SHI/TTI/Delta, and guardrail stability. Output JSON only."},
                     {"role": "user", "content": epoch_prompt}
                 ],
                 response_format={"type": "json_object"},
@@ -586,33 +659,81 @@ def run_epoch_analysis(nim_client, node, calculated_metrics, rag_packet):
             )
             parsed = clean_and_parse_json(completion.choices[0].message.content or "")
             if parsed:
+                parsed["historical_parallel"] = parallel_event
                 return parsed
         except Exception as err:
             print(f"[WARN] Epoch NIM model ({model_id}): {str(err)}")
+    return {"historical_parallel": parallel_event}
+
+
+def run_bio_quantum_analysis(nim_client, node, calculated_metrics, rag_packet):
+    """
+    Uses NVIDIA biology/quantum/foundation NIM models to project structural confinement,
+    coupled stability, and non-decoupling resilience for the user's subject.
+    """
+    pv = rag_packet["primary_vector"]
+    pp = rag_packet["primary_protocol"]
+    g = calculated_metrics["guardrails"]
+
+    bio_prompt = f"""
+    Subject: "{node}"
+    Sweep span: 528 AD to present | Parallel era: {pv['historical_era']}
+    Friction vector: {pv['name']} ({pv['domain']}) | Stabilizing protocol: {pp['name']} ({pp['domain']})
+    Metrics: TTI={calculated_metrics['modern_uesp']['tti']}, SHI={calculated_metrics['modern_uesp']['shi']}, Delta={calculated_metrics['modern_uesp']['delta']}
+    Guardrails: coupling={g['dynamic_coupling']}, drift_suppression={g['drift_suppression']}, confinement_scale_nm={g['confinement_scale_nm']}
+
+    Provide an eloquent structural and biological/nanoscale resilience synthesis explaining how {pp['name']}
+    prevents decoupling and keeps {node} stabilized without repeating earlier text.
+
+    Return strictly valid JSON:
+    {{
+      "structural_synthesis": "..."
+    }}
+    """
+
+    for model_id in BIO_QUANTUM_NIM_MODELS:
+        try:
+            completion = nim_client.chat.completions.create(
+                model=model_id,
+                messages=[
+                    {"role": "system", "content": "You provide eloquent structural, biological, and nanoscale stability analysis grounded in system metrics. Output JSON only."},
+                    {"role": "user", "content": bio_prompt}
+                ],
+                response_format={"type": "json_object"},
+                temperature=0.35,
+                max_tokens=700
+            )
+            parsed = clean_and_parse_json(completion.choices[0].message.content or "")
+            if parsed and isinstance(parsed.get("structural_synthesis"), str):
+                return parsed
+        except Exception as err:
+            print(f"[WARN] Bio-Quantum NIM model ({model_id}): {str(err)}")
     return {}
 
 
 def query_rag_instance(nim_client, model_name, lens_name, lens_directive, rag_packet):
     pv = rag_packet["primary_vector"]
     pp = rag_packet["primary_protocol"]
+    g = rag_packet["guardrails"]
     prompt = f"""
     Subject: "{rag_packet['node']}"
+    Sweep span: 528 AD to present | Parallel era: {pv['historical_era']}
     Lens: {lens_name} — {lens_directive}
-    Demon: {pv['name']} ({pv['domain']}) | Era: {pv['historical_era']}
-    Angel: {pp['name']} ({pp['domain']})
+    Demon: {pv['name']} ({pv['domain']}) | Angel: {pp['name']} ({pp['domain']})
+    Guardrails: coupling={g['dynamic_coupling']}, drift_suppression={g['drift_suppression']}, chsh_bound={g['chsh_bound']}
 
     Avoid repeating phrases across fields. Use {pv['name']} and {pp['name']} clearly.
 
     Return strictly valid JSON:
     {{
       "modern_resolution": "how {pp['name']} addresses {pv['name']} for {rag_packet['node']} based on the historical fix",
-      "protocol": "concrete steps using {pp['name']} to counter {pv['name']}"
+      "protocol": "eloquent, non-repetitive steps using {pp['name']} to counter {pv['name']}"
     }}
     """
     completion = nim_client.chat.completions.create(
         model=model_name,
         messages=[
-            {"role": "system", "content": "You provide non-repetitive resolution guidance referencing demon and angel names. Output JSON only."},
+            {"role": "system", "content": "You provide eloquent, non-repetitive resolution guidance referencing demon and angel names. Output JSON only."},
             {"role": "user", "content": prompt}
         ],
         response_format={"type": "json_object"},
@@ -625,10 +746,15 @@ def query_rag_instance(nim_client, model_name, lens_name, lens_directive, rag_pa
 def run_end_user_narratives(nim_client, node, calculated_metrics):
     pv = calculated_metrics["mapped_bottlenecks_obj"][0]
     pp = calculated_metrics["mapped_protocols_obj"][0]
+    g = calculated_metrics["guardrails"]
 
     prompt = f"""
-    Write three short, non-overlapping paragraphs for "{node}" referencing demon {pv['name']} ({pv['domain']}),
-    era {pv['historical_era']}, and angel {pp['name']} ({pp['domain']}).
+    Write three eloquent, non-overlapping paragraphs for "{node}" grounded in the 528 AD to present sweep,
+    TTI={calculated_metrics['modern_uesp']['tti']}, SHI={calculated_metrics['modern_uesp']['shi']},
+    Delta={calculated_metrics['modern_uesp']['delta']}, and coupling={g['dynamic_coupling']}:
+    - Demon: {pv['name']} ({pv['domain']})
+    - Era: {pv['historical_era']}
+    - Angel: {pp['name']} ({pp['domain']})
 
     Return strictly valid JSON:
     {{
@@ -643,7 +769,7 @@ def run_end_user_narratives(nim_client, node, calculated_metrics):
             completion = nim_client.chat.completions.create(
                 model=model_id,
                 messages=[
-                    {"role": "system", "content": "You write distinct, non-repetitive paragraphs using demon and angel names. Output JSON only."},
+                    {"role": "system", "content": "You write eloquent, distinct, non-repetitive paragraphs using demon and angel names. Output JSON only."},
                     {"role": "user", "content": prompt}
                 ],
                 response_format={"type": "json_object"},
@@ -658,7 +784,7 @@ def run_end_user_narratives(nim_client, node, calculated_metrics):
     return []
 
 
-def synthesize_detailed_report(node, session_id, calculated_metrics, epoch_data, rag_results, narratives):
+def synthesize_detailed_report(node, session_id, calculated_metrics, epoch_data, rag_results, narratives, bio_quantum_data=None):
     modern = calculated_metrics["modern_uesp"]
     meanings = calculated_metrics["qualitative_meanings"]
     pv = calculated_metrics["mapped_bottlenecks_obj"][0]
@@ -668,7 +794,9 @@ def synthesize_detailed_report(node, session_id, calculated_metrics, epoch_data,
     angel_name = pp["name"]
     anchor = select_dynamic_prophetic_anchor(node, modern["tti"], modern["shi"], modern["delta"])
 
-    raw_parallel = epoch_data.get("historical_parallel", "") if isinstance(epoch_data, dict) else ""
+    # Stop strictly at the parallel era date—never append anything afterwards
+    best_parallel = parallel_event
+
     raw_era_res = epoch_data.get("era_resolution", "") if isinstance(epoch_data, dict) else ""
     raw_modern_res = epoch_data.get("modern_resolution", "") if isinstance(epoch_data, dict) else ""
     raw_protocol = ""
@@ -682,6 +810,9 @@ def synthesize_detailed_report(node, session_id, calculated_metrics, epoch_data,
             raw_protocol = item["protocol"]
 
     extra_paragraphs = []
+    if isinstance(bio_quantum_data, dict) and isinstance(bio_quantum_data.get("structural_synthesis"), str) and bio_quantum_data["structural_synthesis"].strip():
+        extra_paragraphs.append(sanitize_prose(bio_quantum_data["structural_synthesis"]))
+
     for n_item in narratives:
         if not isinstance(n_item, dict):
             continue
@@ -690,23 +821,20 @@ def synthesize_detailed_report(node, session_id, calculated_metrics, epoch_data,
             if isinstance(val, str) and val.strip():
                 extra_paragraphs.append(sanitize_prose(val))
 
-    best_parallel = sanitize_prose(raw_parallel) or (
-        f"{parallel_event} — {demon_name} ({pv['domain']}) mirrors {node}'s bottleneck in {pv['power'].lower()}."
-    )
     best_era_res = sanitize_prose(raw_era_res) or meanings["old_resolution"]
     best_modern_res = sanitize_prose(raw_modern_res) or meanings["resolution_map"]
 
     cleaned_protocol = sanitize_prose(raw_protocol)
     protocol_intro = (
-        f"Counter {demon_name} in {node} using {angel_name} ({pp['domain']}): "
-        f"build on the historical discipline of {parallel_event} by pairing {pp['power'].lower()} with targeted bottleneck removal."
+        f"Counter {demon_name} in {node} using {angel_name} ({pp['domain']}), "
+        f"carrying forward the discipline of {parallel_event} with non-decoupled stability."
     )
     final_protocol = cleaned_protocol or protocol_intro
     if extra_paragraphs:
         final_protocol = final_protocol + "\n\n" + "\n\n".join(extra_paragraphs[:3])
 
     clean_context = sanitize_prose(
-        f"{anchor['reference']} anchors {angel_name} over {demon_name} as {node} moves from {parallel_event} to current execution."
+        f"{anchor['reference']} anchors {angel_name} over {demon_name} as {node} advances from {parallel_event}."
     )
 
     return {
@@ -739,6 +867,7 @@ async def _run_pipeline_async(node, session_id, bottlenecks_count, protocols_cou
         epoch_data = cached_base["epoch_data"]
         rag_results = cached_base["rag_results"]
         narratives = cached_base["narratives"]
+        bio_quantum_data = cached_base["bio_quantum_data"]
     else:
         calculated_metrics = await loop.run_in_executor(
             _EXECUTOR,
@@ -749,6 +878,10 @@ async def _run_pipeline_async(node, session_id, bottlenecks_count, protocols_cou
         epoch_future = loop.run_in_executor(
             _EXECUTOR,
             lambda: run_epoch_analysis(nim_client, node, calculated_metrics, rag_packet)
+        )
+        bio_quantum_future = loop.run_in_executor(
+            _EXECUTOR,
+            lambda: run_bio_quantum_analysis(nim_client, node, calculated_metrics, rag_packet)
         )
         rag_futures = [
             loop.run_in_executor(
@@ -765,6 +898,7 @@ async def _run_pipeline_async(node, session_id, bottlenecks_count, protocols_cou
         )
 
         epoch_data = await epoch_future
+        bio_quantum_data = await bio_quantum_future
         raw_rag = await asyncio.gather(*rag_futures, return_exceptions=True)
         rag_results = []
         for idx, item in enumerate(raw_rag):
@@ -781,11 +915,12 @@ async def _run_pipeline_async(node, session_id, bottlenecks_count, protocols_cou
             "calculated_metrics": calculated_metrics,
             "epoch_data": epoch_data,
             "rag_results": rag_results,
-            "narratives": narratives
+            "narratives": narratives,
+            "bio_quantum_data": bio_quantum_data
         }
 
     audit_data = synthesize_detailed_report(
-        node, session_id, calculated_metrics, epoch_data, rag_results, narratives
+        node, session_id, calculated_metrics, epoch_data, rag_results, narratives, bio_quantum_data=bio_quantum_data
     )
     audit_data["timestamp"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     return audit_data
