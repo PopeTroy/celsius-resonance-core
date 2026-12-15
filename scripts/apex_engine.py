@@ -219,9 +219,9 @@ NARRATIVE_NIM_MODELS = [
 ]
 
 RAG_LENSES = [
-    ("historical_epoch_rag", "Connect the demon vector's historical bottleneck and old resolution to the angel protocol's resolution."),
-    ("resonance_balance_rag", "Use TTI, SHI, and Delta with the demon and angel names to explain the balance and resolution."),
-    ("end_user_guidance_rag", "Give non-repetitive steps using the angel protocols to resolve the demon bottleneck.")
+    ("historical_epoch_rag", "Connect the demon names and vectors to historical epoch bottleneck and old resolution to the angel name and protocol's resolution."),
+    ("resonance_balance_rag", "Use TTI, SHI, calculated by the model above along with the Delta differential, with the demon and angel names to explain the balance and resolution."),
+    ("end_user_guidance_rag", "Give in-depth PHD eloquent non-repetitive steps using the angel protocols to resolve the demon related to the epoch bottleneck.")
 ]
 
 _RESPONSE_CACHE = {}
