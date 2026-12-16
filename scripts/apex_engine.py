@@ -108,26 +108,37 @@ STABILIZING_PROFILES = [
 ]
 
 # =====================================================================
-# 2. NIM MODEL POOLS (GEMMA 2 & CODEGEMMA PRIMARY)
+# 2. NIM MODEL POOLS (GEMMA, NEMOTRON, PARAKEET & CODEGEMMA)
 # =====================================================================
 SWEEP_ENGINE_NIM_MODELS = [
     "nvidia/gemma-2-27b-instruct",
     "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia/nemotron-3.5-bolt-e4b",
+    "nvidia/nemotron-3-super-120b-a12b",
+    "nvidia/gemma-2-9b-instruct",
+    "nvidia/parakeet-tdt-0.6b-v2",
     "minimaxai/minimax-m3.1-flash",
-    "qwen/qwen4-35b-a3b",
-    "nvidia/nemotron-3-super-120b-a12b"
+    "qwen/qwen4-35b-a3b"
 ]
 
 EPOCH_NIM_MODELS = [
     "nvidia/gemma-2-27b-instruct",
     "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia/nemotron-3-super-120b-a12b",
+    "nvidia/gemma-2-9b-instruct",
+    "nvidia/nemotron-3.5-bolt-e4b",
+    "nvidia/parakeet-tdt-0.6b-v2",
     "minimaxai/minimax-m3.1-flash",
     "qwen/qwen4-35b-a3b"
 ]
 
 NARRATIVE_NIM_MODELS = [
     "nvidia/gemma-2-9b-instruct",
+    "nvidia/gemma-2-27b-instruct",
     "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia/nemotron-3.5-bolt-e4b",
+    "nvidia/nemotron-3-super-120b-a12b",
+    "nvidia/parakeet-tdt-0.6b-v2",
     "minimaxai/minimax-m3.1-flash",
     "qwen/qwen4-35b-a3b",
     "mistralai/mixtral-8x22b-instruct-v0.1"
@@ -135,15 +146,21 @@ NARRATIVE_NIM_MODELS = [
 
 SCRIPTURE_NIM_MODELS = [
     "nvidia/gemma-2-9b-instruct",
+    "nvidia/gemma-2-27b-instruct",
     "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia/nemotron-3.5-bolt-e4b",
+    "nvidia/nemotron-3-super-120b-a12b",
+    "nvidia/parakeet-tdt-0.6b-v2",
     "qwen/qwen4-35b-a3b",
-    "minimaxai/minimax-m3.1-flash",
-    "nvidia/nemotron-3-super-120b-a12b"
+    "minimaxai/minimax-m3.1-flash"
 ]
 
 JSON_REPAIR_NIM_MODELS = [
     "nvidia/codegemma-7b",
-    "nvidia/gemma-2-9b-instruct"
+    "nvidia/gemma-2-9b-instruct",
+    "nvidia/gemma-2-27b-instruct",
+    "nvidia/nemotron-3.5-bolt-e4b",
+    "nvidia/parakeet-tdt-0.6b-v2"
 ]
 
 DOWNLOADABLE_NIM_MANIFEST = {
@@ -152,7 +169,10 @@ DOWNLOADABLE_NIM_MANIFEST = {
         {"role": "sweep_and_epoch_primary", "image": "nvcr.io/nim/google/gemma-2-27b-instruct:latest", "model_id": "nvidia/gemma-2-27b-instruct"},
         {"role": "narrative_and_scripture_primary", "image": "nvcr.io/nim/google/gemma-2-9b-instruct:latest", "model_id": "nvidia/gemma-2-9b-instruct"},
         {"role": "json_repair_agent", "image": "nvcr.io/nim/google/codegemma-7b:latest", "model_id": "nvidia/codegemma-7b"},
-        {"role": "secondary_reasoning", "image": "nvcr.io/nim/nvidia/nemotron-3.5-lightning-30b-a3b:latest", "model_id": "nvidia/nemotron-3.5-lightning-30b-a3b"}
+        {"role": "nemotron_lightning", "image": "nvcr.io/nim/nvidia/nemotron-3.5-lightning-30b-a3b:latest", "model_id": "nvidia/nemotron-3.5-lightning-30b-a3b"},
+        {"role": "nemotron_bolt", "image": "nvcr.io/nim/nvidia/nemotron-3.5-bolt-e4b:latest", "model_id": "nvidia/nemotron-3.5-bolt-e4b"},
+        {"role": "nemotron_super", "image": "nvcr.io/nim/nvidia/nemotron-3-super-120b-a12b:latest", "model_id": "nvidia/nemotron-3-super-120b-a12b"},
+        {"role": "parakeet_nim", "image": "nvcr.io/nim/nvidia/parakeet-tdt-0.6b-v2:latest", "model_id": "nvidia/parakeet-tdt-0.6b-v2"}
     ]
 }
 
@@ -525,7 +545,7 @@ def execute_model_sweep_and_math(
                 response_format={"type": "json_object"},
                 temperature=0.0,
                 top_p=0.01,
-                max_tokens=800
+                max_tokens=1200
             )
             parsed = clean_and_parse_json(completion.choices[0].message.content or "", nim_client=nim_client)
 
@@ -725,7 +745,7 @@ def run_epoch_analysis(nim_client, node, calculated_metrics):
                 response_format={"type": "json_object"},
                 temperature=0.0,
                 top_p=0.01,
-                max_tokens=950
+                max_tokens=1300
             )
             parsed = clean_and_parse_json(completion.choices[0].message.content or "", nim_client=nim_client)
             if parsed:
@@ -764,7 +784,7 @@ def query_rag_instance(nim_client, model_name, lens_name, lens_directive, node, 
         response_format={"type": "json_object"},
         temperature=0.0,
         top_p=0.01,
-        max_tokens=900
+        max_tokens=1300
     )
     return clean_and_parse_json(completion.choices[0].message.content or "", nim_client=nim_client)
 
@@ -803,7 +823,7 @@ def run_end_user_narratives(nim_client, node, calculated_metrics):
                 response_format={"type": "json_object"},
                 temperature=0.0,
                 top_p=0.01,
-                max_tokens=900
+                max_tokens=1300
             )
             parsed = clean_and_parse_json(completion.choices[0].message.content or "", nim_client=nim_client)
             if parsed:
@@ -865,7 +885,7 @@ def select_dynamic_prophetic_anchor(nim_client, node_name, calculated_metrics, e
                 response_format={"type": "json_object"},
                 temperature=0.0,
                 top_p=0.01,
-                max_tokens=450
+                max_tokens=700
             )
             parsed = clean_and_parse_json(completion.choices[0].message.content or "", nim_client=nim_client)
             ref = sanitize_prose(str(parsed.get("reference", "")))
