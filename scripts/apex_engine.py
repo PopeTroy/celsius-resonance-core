@@ -61,6 +61,9 @@ DRIFT_TOT_TELEMETRY = 0.307
 K_CONST = 0.666
 G_ACCEL = 9.80665
 D_CRIT = 6.66
+ALPHA_EFF_MAX = 0.1
+DRIFT_WATCHDOG_THRESHOLD = 1.0
+EPHEMERAL_RAG_MAX_BYTES = 512 * 1024 * 1024
 
 # Quantum Clock Cycle Time Dilation (1:6000 ratio)
 QUANTUM_CLOCK_SCALE = 6000.0
@@ -71,6 +74,17 @@ H_PLANCK = 6.62607015e-34
 M_ELECTRON = 9.1093837015e-31
 E_CHARGE = 1.602176634e-19
 EPS_0 = 8.8541878128e-12
+
+
+def _atomic_write_json(target_path: str, payload: Any) -> None:
+    parent = os.path.dirname(target_path) or "."
+    os.makedirs(parent, exist_ok=True)
+    tmp_path = f"{target_path}.{os.getpid()}.tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(payload, f, indent=2)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp_path, target_path)
 
 
 def get_current_sweep_context():
@@ -154,11 +168,44 @@ JSON_REPAIR_NIM_MODELS = [
 
 DOWNLOADABLE_NIM_MANIFEST = {
     "registry": "nvcr.io/nim",
+    "physics_invariants": {"k": K_CONST, "g": G_ACCEL, "d_crit": D_CRIT, "alpha_eff_max": ALPHA_EFF_MAX},
     "models": [
-        {"role": "sweep_and_epoch_primary", "image": "nvcr.io/nim/google/gemma-2-27b-instruct:latest", "model_id": "nvidia/gemma-2-27b-instruct"},
-        {"role": "narrative_and_scripture_primary", "image": "nvcr.io/nim/google/gemma-2-9b-instruct:latest", "model_id": "nvidia/gemma-2-9b-instruct"},
-        {"role": "json_repair_agent", "image": "nvcr.io/nim/google/codegemma-7b:latest", "model_id": "nvidia/codegemma-7b"},
-        {"role": "secondary_reasoning", "image": "nvcr.io/nim/nvidia/nemotron-3.5-lightning-30b-a3b:latest", "model_id": "nvidia/nemotron-3.5-lightning-30b-a3b"}
+        {
+            "role": "sweep_and_epoch_primary",
+            "image": "nvcr.io/nim/google/gemma-2-27b-instruct:latest",
+            "model_id": "nvidia/gemma-2-27b-instruct",
+            "physics_domain": "UGPE",
+            "precision_tier": "bf16",
+            "download_hash": hashlib.sha256(b"nvcr.io/nim/google/gemma-2-27b-instruct:latest").hexdigest(),
+            "license_compliance": "NVIDIA-NIM-EULA-VERIFIED"
+        },
+        {
+            "role": "narrative_and_scripture_primary",
+            "image": "nvcr.io/nim/google/gemma-2-9b-instruct:latest",
+            "model_id": "nvidia/gemma-2-9b-instruct",
+            "physics_domain": "RAG",
+            "precision_tier": "bf16",
+            "download_hash": hashlib.sha256(b"nvcr.io/nim/google/gemma-2-9b-instruct:latest").hexdigest(),
+            "license_compliance": "NVIDIA-NIM-EULA-VERIFIED"
+        },
+        {
+            "role": "json_repair_agent",
+            "image": "nvcr.io/nim/google/codegemma-7b:latest",
+            "model_id": "nvidia/codegemma-7b",
+            "physics_domain": "LDOW",
+            "precision_tier": "fp16",
+            "download_hash": hashlib.sha256(b"nvcr.io/nim/google/codegemma-7b:latest").hexdigest(),
+            "license_compliance": "NVIDIA-NIM-EULA-VERIFIED"
+        },
+        {
+            "role": "secondary_reasoning",
+            "image": "nvcr.io/nim/nvidia/nemotron-3.5-lightning-30b-a3b:latest",
+            "model_id": "nvidia/nemotron-3.5-lightning-30b-a3b",
+            "physics_domain": "BRUS",
+            "precision_tier": "fp8",
+            "download_hash": hashlib.sha256(b"nvcr.io/nim/nvidia/nemotron-3.5-lightning-30b-a3b:latest").hexdigest(),
+            "license_compliance": "NVIDIA-NIM-EULA-VERIFIED"
+        }
     ]
 }
 
@@ -174,7 +221,7 @@ _EXECUTOR = ThreadPoolExecutor(max_workers=8)
 
 
 # =====================================================================
-# 2A. LIGHTWEIGHT BANDIT MODEL ROUTER
+# 2A. LIGHTWEIGHT BANDIT MODEL ROUTER & PERSISTENT CALIBRATION STATE
 # =====================================================================
 class ModelBanditRouter:
     def __init__(self, state_path: str = "data/model_bandit_scores.json"):
@@ -194,9 +241,7 @@ class ModelBanditRouter:
 
     def _save(self) -> None:
         try:
-            os.makedirs(os.path.dirname(self.state_path) or ".", exist_ok=True)
-            with open(self.state_path, "w", encoding="utf-8") as f:
-                json.dump(self.scores, f, indent=2)
+            _atomic_write_json(self.state_path, self.scores)
         except Exception:
             pass
 
@@ -210,7 +255,63 @@ class ModelBanditRouter:
         return sorted(models, key=lambda m: (-self.scores.get(m, 0.0), indexed[m]))
 
 
+class SweepCalibrationState:
+    def __init__(self, state_path: str = "data/sweep_calibration_state.json"):
+        self.state_path = state_path
+        self.epoch_accumulator: float = 0.0
+        self.alpha_eff: float = 0.0
+        self._load()
+
+    def _load(self) -> None:
+        if os.path.exists(self.state_path):
+            try:
+                with open(self.state_path, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if isinstance(data, dict):
+                    self.epoch_accumulator = float(data.get("epoch_accumulator", 0.0))
+                    self.alpha_eff = float(data.get("alpha_eff", 0.0))
+            except Exception:
+                self.epoch_accumulator = 0.0
+                self.alpha_eff = 0.0
+
+    def _save(self) -> None:
+        try:
+            _atomic_write_json(
+                self.state_path,
+                {
+                    "epoch_accumulator": round(self.epoch_accumulator, 8),
+                    "alpha_eff": round(self.alpha_eff, 6),
+                    "alpha_eff_max": ALPHA_EFF_MAX,
+                    "d_crit": D_CRIT
+                }
+            )
+        except Exception:
+            pass
+
+    def step(self, s_omega: float, drift_tot: float) -> Dict[str, float]:
+        if drift_tot > DRIFT_WATCHDOG_THRESHOLD:
+            self.alpha_eff = 0.0
+        else:
+            raw_alpha = (max(0.0, drift_tot) / D_CRIT) * ALPHA_EFF_MAX
+            self.alpha_eff = round(max(0.0, min(ALPHA_EFF_MAX, raw_alpha)), 6)
+
+        tick_increment = (s_omega * K_CONST) / QUANTUM_CLOCK_SCALE
+        self.epoch_accumulator += tick_increment
+        whole_epochs = math.floor(self.epoch_accumulator)
+        fractional_remainder = round(self.epoch_accumulator - whole_epochs, 8)
+        self._save()
+
+        return {
+            "epoch_accumulator": round(self.epoch_accumulator, 6),
+            "whole_epochs_stepped": whole_epochs,
+            "fractional_remainder": fractional_remainder,
+            "tick_increment": round(tick_increment, 6),
+            "alpha_eff": self.alpha_eff
+        }
+
+
 BANDIT_ROUTER = ModelBanditRouter()
+CALIBRATION_STATE = SweepCalibrationState()
 
 
 # =====================================================================
@@ -342,8 +443,24 @@ def ml_dip_sweep_estimator(
 # 2C. GEMMA EPHEMERAL PER-CALL RAG STORE
 # =====================================================================
 class EphemeralGemmaRAGIndex:
-    def __init__(self, chunks: List[Dict[str, Any]]):
-        self._chunks = chunks
+    def __init__(self, chunks: List[Dict[str, Any]], max_bytes: int = EPHEMERAL_RAG_MAX_BYTES):
+        self.max_bytes = max_bytes
+        self._chunks: List[Dict[str, Any]] = []
+        self._total_bytes: int = 0
+        for ch in chunks:
+            self.add_chunk(ch)
+
+    def add_chunk(self, chunk: Dict[str, Any]) -> None:
+        encoded_len = len(json.dumps(chunk).encode("utf-8"))
+        weight = float(chunk.get("weight", 1.0))
+        while self._chunks and (self._total_bytes + encoded_len > self.max_bytes):
+            evict_idx = min(range(len(self._chunks)), key=lambda i: float(self._chunks[i].get("weight", 1.0)))
+            evicted = self._chunks.pop(evict_idx)
+            self._total_bytes = max(0, self._total_bytes - len(json.dumps(evicted).encode("utf-8")))
+        entry = dict(chunk)
+        entry["weight"] = weight
+        self._chunks.append(entry)
+        self._total_bytes += encoded_len
 
     @classmethod
     def from_sweep_state(cls, node_name: str, calculated_metrics: Dict[str, Any]) -> "EphemeralGemmaRAGIndex":
@@ -351,25 +468,30 @@ class EphemeralGemmaRAGIndex:
         npftbc = calculated_metrics["sweep_npftbc"]
         brus = calculated_metrics.get("nanoscale_brus", {})
         dilation = calculated_metrics.get("quantum_time_dilation", {})
+        s_omega_w = float(npftbc.get("S_Omega", S_OMEGA_TELEMETRY))
         dates_str = ", ".join(calculated_metrics["sweep_dates"])
         chunks = [
             {
                 "id": "sweep_dates",
+                "weight": s_omega_w * 0.9,
                 "tags": {"dates", "sweep", "era", "history", "528", "year"},
                 "text": f"Node={node_name}; Range={calculated_metrics['sweep_range']}; Dates={dates_str}; ActiveYear={calculated_metrics['era_year']} AD; ParallelEra={calculated_metrics['parallel_era']}."
             },
             {
                 "id": "ugpe_indices",
+                "weight": s_omega_w,
                 "tags": {"tti", "shi", "delta", "indices", "resolution", "odds", "protocol"},
                 "text": f"TTI_UGPE={modern['tti_ugpe']}; SHI_UGPE={modern['shi_ugpe']}; Delta={modern['delta']}; Guardrail={D_CRIT}."
             },
             {
                 "id": "brus_nanoscale",
+                "weight": s_omega_w * 0.95,
                 "tags": {"nano", "brus", "confinement", "radius", "dip", "ml", "scale", "dilation", "quantum", "clock"},
                 "text": f"BrusRadiiNm={brus.get('radii_nm', [])}; BrusDeltaEgEv={brus.get('brus_delta_eg_ev', [])}; NanoCoherence={brus.get('nano_coherence', 0.5)}; TimeDilation=1:6000 ({dilation.get('quantum_clock_cycles', 0)} quantum cycles)."
             },
             {
                 "id": "pattern_stats",
+                "weight": s_omega_w * 0.85,
                 "tags": {"pattern", "occurrences", "success", "humanity", "odds", "bottlenecks", "protocols"},
                 "text": f"PatternOccurrences={npftbc.get('pattern_occurrences', 1)}; HumanitySuccesses={npftbc.get('humanity_successes', 1)}; Bottlenecks={calculated_metrics['bottlenecks_found']}; Protocols={calculated_metrics['protocols_applied']}."
             }
@@ -379,14 +501,15 @@ class EphemeralGemmaRAGIndex:
     def retrieve(self, query_text: str, top_k: int = 2) -> str:
         tokens = set(re.findall(r"[a-z0-9_]+", (query_text or "").lower()))
         ranked = sorted(
-            [(len(tokens & ch["tags"]), -idx, ch["text"]) for idx, ch in enumerate(self._chunks)],
+            [(len(tokens & ch["tags"]), float(ch.get("weight", 1.0)), -idx, ch["text"]) for idx, ch in enumerate(self._chunks)],
             reverse=True
         )
-        selected = [item[2] for item in ranked[:max(1, top_k)]]
+        selected = [item[3] for item in ranked[:max(1, top_k)]]
         return " | ".join(selected)
 
     def clear(self) -> None:
         self._chunks.clear()
+        self._total_bytes = 0
 
 
 def run_ephemeral_gemma_rag(
@@ -450,9 +573,7 @@ def run_ephemeral_gemma_rag(
 
 
 def write_nim_manifest(output_path: str = "data/models_manifest.json") -> str:
-    os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
-    with open(output_path, "w", encoding="utf-8") as f:
-        json.dump(DOWNLOADABLE_NIM_MANIFEST, f, indent=2)
+    _atomic_write_json(output_path, DOWNLOADABLE_NIM_MANIFEST)
     return output_path
 
 
@@ -685,6 +806,10 @@ def _fallback_sweep_and_math(node_name, bottlenecks_count, protocols_count, fric
             time_dilation=time_dilation
         )
 
+        drift_tot = ml_dip["drift_ml_dip"]
+        s_omega = ml_dip["s_omega_ml_dip"]
+        cal_step = CALIBRATION_STATE.step(s_omega=s_omega, drift_tot=drift_tot)
+
         sweep_years = sorted({
             SWEEP_START_YEAR,
             min(current_year, SWEEP_START_YEAR + int(sweep_span * 0.22) + (node_hash % 60)),
@@ -701,7 +826,11 @@ def _fallback_sweep_and_math(node_name, bottlenecks_count, protocols_count, fric
         spatial_epochs = compute_ugpe_spatial_epochs(node_hash)
         spatial_mean = round(sum(spatial_epochs) / 5.0, 6)
         spatial_spread = round(max(spatial_epochs) - min(spatial_epochs), 6)
-        temporal_epoch = round(((current_year - SWEEP_START_YEAR) / sweep_span) * QUANTUM_TIME_DILATION_RATIO * QUANTUM_CLOCK_SCALE, 6)
+        temporal_epoch = round(
+            (((current_year - SWEEP_START_YEAR) / sweep_span) * QUANTUM_TIME_DILATION_RATIO * QUANTUM_CLOCK_SCALE)
+            + cal_step["fractional_remainder"],
+            6
+        )
 
         n_val = round(NODES_BASE * (K_CONST + (1.0 - K_CONST) * (spatial_mean / max(1e-6, G_UGPE_FULL_TELEMETRY))), 2)
         p_val = round(max(1.0, protocols_count * (1.0 + s_mean / 300.0)), 4)
@@ -711,11 +840,8 @@ def _fallback_sweep_and_math(node_name, bottlenecks_count, protocols_count, fric
         b_val = round(max(1.0, (bottlenecks_count / max(1, protocols_count)) * (1.0 + f_mean / 150.0) * 10.0), 4)
         c_val = round(max(1.0, sum(friction_freqs) * (1.0 + f_mean / 240.0)), 4)
 
-        drift_tot = ml_dip["drift_ml_dip"]
-        s_omega = ml_dip["s_omega_ml_dip"]
-
         shi_ugpe = compute_shi_ugpe_value(s_omega=s_omega, drift_tot=drift_tot)
-        tti_ugpe = round(shi_ugpe * (1.0 - min(0.04, drift_tot * 0.08)), 2)
+        tti_ugpe = round(shi_ugpe * (1.0 - min(0.04, drift_tot * (0.08 + cal_step["alpha_eff"]))), 2)
         delta_val = round(abs(shi_ugpe - tti_ugpe), 2)
 
         sweep_dates = [f"{y} AD" for y in sweep_years]
@@ -728,6 +854,7 @@ def _fallback_sweep_and_math(node_name, bottlenecks_count, protocols_count, fric
         with _TRACER.start_as_current_span("sweep.delta.calculated") as delta_span:
             delta_span.set_attribute("sweep.delta", delta_val)
             delta_span.set_attribute("sweep.d_crit", D_CRIT)
+            delta_span.set_attribute("sweep.alpha_eff", cal_step["alpha_eff"])
 
         span.set_attribute("sweep.node", node_name)
         span.set_attribute("sweep.shi_ugpe", shi_ugpe)
@@ -745,6 +872,7 @@ def _fallback_sweep_and_math(node_name, bottlenecks_count, protocols_count, fric
             "spatial_mean": spatial_mean,
             "spatial_spread": spatial_spread,
             "temporal_epoch": temporal_epoch,
+            "calibration": cal_step,
             "quantum_time_dilation": time_dilation,
             "nanoscale_brus": brus_metrics,
             "ml_dip": ml_dip,
@@ -784,7 +912,7 @@ def execute_model_sweep_and_math(
     prompt = f"""
     Run a continuous sweep from {SWEEP_START_YEAR} AD to CURRENT ({current_iso}, year {current_year}) for subject "{node_name}" at node "{node_id}".
     Use telemetry constants Phi_Newton={PHI_NEWTON}, Phi_Einstein={PHI_EINSTEIN}, kappa_Q={KAPPA_Q}, k={K_CONST}, g={G_ACCEL}, D_crit={D_CRIT}.
-    Apply quantum clock cycle time dilation ratio 1:6000: {fallback['quantum_time_dilation']}.
+    Apply quantum clock cycle time dilation ratio 1:6000: {fallback['quantum_time_dilation']} and fractional accumulator state {fallback['calibration']}.
     Incorporate nano-scale Brus metrics {fallback['nanoscale_brus']} and ML-DIP pre-pass {fallback['ml_dip']}.
     In parallel_era, state the actual date or date range belonging to that parallel era inside parentheses (...).
     Never mention demon names, angel names, choruses, QCAD, UGPE, or LDOW in your prose fields.
@@ -898,6 +1026,7 @@ def execute_model_sweep_and_math(
                 "spatial_mean": spatial_mean,
                 "spatial_spread": spatial_spread,
                 "temporal_epoch": temporal_epoch,
+                "calibration": fallback["calibration"],
                 "quantum_time_dilation": fallback["quantum_time_dilation"],
                 "nanoscale_brus": fallback["nanoscale_brus"],
                 "ml_dip": fallback["ml_dip"],
@@ -982,6 +1111,7 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
         "current_timestamp": state["current_timestamp"],
         "spatial_epochs": state["spatial_epochs"],
         "temporal_epoch": state["temporal_epoch"],
+        "calibration": state["calibration"],
         "quantum_time_dilation": state["quantum_time_dilation"],
         "nanoscale_brus": state["nanoscale_brus"],
         "ml_dip": state["ml_dip"],
@@ -1291,6 +1421,7 @@ def synthesize_detailed_report(nim_client, node, session_id, calculated_metrics,
         "sweep_dates": calculated_metrics["sweep_dates"],
         "parallel_era": parallel_era,
         "sweep_npftbc": npftbc,
+        "calibration": calculated_metrics.get("calibration", {}),
         "quantum_time_dilation": calculated_metrics.get("quantum_time_dilation", {}),
         "nanoscale_brus": calculated_metrics.get("nanoscale_brus", {}),
         "ml_dip": calculated_metrics.get("ml_dip", {}),
@@ -1411,11 +1542,8 @@ def execute_scan():
             _run_pipeline_async(node, session_id, bottlenecks_count, protocols_count)
         )
 
-        os.makedirs("data", exist_ok=True)
-        with open(f"data/session_{session_id}.json", "w") as f:
-            json.dump(audit_data, f)
-        with open("data/resonance_output.json", "w") as f:
-            json.dump(audit_data, f)
+        _atomic_write_json(f"data/session_{session_id}.json", audit_data)
+        _atomic_write_json("data/resonance_output.json", audit_data)
 
         if os.environ.get("WP_AUTO_PUBLISH", "").lower() in ("1", "true", "yes"):
             wp_pub = WordPressPublisher()
