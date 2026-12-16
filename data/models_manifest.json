@@ -17,24 +17,9 @@
       "model_id": "nvidia/codegemma-7b"
     },
     {
-      "role": "nemotron_lightning",
+      "role": "secondary_reasoning",
       "image": "nvcr.io/nim/nvidia/nemotron-3.5-lightning-30b-a3b:latest",
       "model_id": "nvidia/nemotron-3.5-lightning-30b-a3b"
-    },
-    {
-      "role": "nemotron_bolt",
-      "image": "nvcr.io/nim/nvidia/nemotron-3.5-bolt-e4b:latest",
-      "model_id": "nvidia/nemotron-3.5-bolt-e4b"
-    },
-    {
-      "role": "nemotron_super",
-      "image": "nvcr.io/nim/nvidia/nemotron-3-super-120b-a12b:latest",
-      "model_id": "nvidia/nemotron-3-super-120b-a12b"
-    },
-    {
-      "role": "parakeet_nim",
-      "image": "nvcr.io/nim/nvidia/parakeet-tdt-0.6b-v2:latest",
-      "model_id": "nvidia/parakeet-tdt-0.6b-v2"
     }
   ]
 }
