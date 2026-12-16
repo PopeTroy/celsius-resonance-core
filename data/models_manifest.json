@@ -1,25 +1,47 @@
 {
   "registry": "nvcr.io/nim",
+  "physics_invariants": {
+    "k": 0.666,
+    "g": 9.80665,
+    "d_crit": 6.66,
+    "alpha_eff_max": 0.1
+  },
   "models": [
     {
       "role": "sweep_and_epoch_primary",
       "image": "nvcr.io/nim/google/gemma-2-27b-instruct:latest",
-      "model_id": "nvidia/gemma-2-27b-instruct"
+      "model_id": "nvidia/gemma-2-27b-instruct",
+      "physics_domain": "UGPE",
+      "precision_tier": "bf16",
+      "download_hash": "c498dc0ba28fa45eede206f9172c6bcfa87643aea5f88ebfb2656278072afebb",
+      "license_compliance": "NVIDIA-NIM-EULA-VERIFIED"
     },
     {
       "role": "narrative_and_scripture_primary",
       "image": "nvcr.io/nim/google/gemma-2-9b-instruct:latest",
-      "model_id": "nvidia/gemma-2-9b-instruct"
+      "model_id": "nvidia/gemma-2-9b-instruct",
+      "physics_domain": "RAG",
+      "precision_tier": "bf16",
+      "download_hash": "09fe271a0d5c826b30b13f1ed33cb25d8551f5317faeb7b53f679a43e7232dd0",
+      "license_compliance": "NVIDIA-NIM-EULA-VERIFIED"
     },
     {
       "role": "json_repair_agent",
       "image": "nvcr.io/nim/google/codegemma-7b:latest",
-      "model_id": "nvidia/codegemma-7b"
+      "model_id": "nvidia/codegemma-7b",
+      "physics_domain": "LDOW",
+      "precision_tier": "fp16",
+      "download_hash": "615eedf165d6066c98a5006dc9aa354e3c7c723460edb74fc7cf41f30151146e",
+      "license_compliance": "NVIDIA-NIM-EULA-VERIFIED"
     },
     {
       "role": "secondary_reasoning",
       "image": "nvcr.io/nim/nvidia/nemotron-3.5-lightning-30b-a3b:latest",
-      "model_id": "nvidia/nemotron-3.5-lightning-30b-a3b"
+      "model_id": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "physics_domain": "BRUS",
+      "precision_tier": "fp8",
+      "download_hash": "d628f4d2330ed01301ca55a0b44af5c9bbbb14b11da8119d5ade43929cee90b7",
+      "license_compliance": "NVIDIA-NIM-EULA-VERIFIED"
     }
   ]
 }
