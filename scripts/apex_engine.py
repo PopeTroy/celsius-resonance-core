@@ -132,7 +132,7 @@ def clean_and_parse_json(raw_text):
 
 def sanitize_prose(text):
     """
-    Cleans internal labels and removes raw variable-dump clutter (like N=144000, P=12, F=..., T=..., B=..., C=...)
+    Cleans internal labels and removes raw variable-dump clutter (like N=..., P=..., F=..., T=..., B=..., C=...)
     while keeping dates, years, parallel era names, and clear reasoning intact.
     """
     if not isinstance(text, str) or not text.strip():
@@ -162,7 +162,6 @@ def _fallback_sweep_and_math(node_name, bottlenecks_count, protocols_count, fric
     f_mean = sum(friction_freqs) / max(1, len(friction_freqs))
     s_mean = sum(stabilizer_freqs) / max(1, len(stabilizer_freqs))
 
-    # Generate valid sweep years strictly within [528, current_year]
     sweep_years = sorted({
         SWEEP_START_YEAR,
         min(current_year, SWEEP_START_YEAR + int(sweep_span * 0.22) + (node_hash % 60)),
@@ -193,13 +192,8 @@ def _fallback_sweep_and_math(node_name, bottlenecks_count, protocols_count, fric
     c_val = round(max(1.0, sum(friction_freqs) * (1.0 + f_mean / 240.0)), 4)
 
     n_norm = n_val / float(NODES_BASE)
-    raw_shi = ((n_norm * p_val) / (b_val * c_val)) * (f_val / t_val)
-    shi_val = round(max(10.0, min(99.98, 12.0 + 87.98 * (raw_shi / (1.0 + raw_shi)))), 2)
-
-    tti_val = round(
-        max(14.0, min(99.94, 24.0 + (26.0 * spatial_mean) + (28.0 * temporal_epoch) + (12.0 * (1.0 - spatial_spread)))),
-        2
-    )
+    shi_val = round(((n_norm * p_val) / (b_val * c_val)) * (f_val / t_val) * 100.0, 2)
+    tti_val = round(((spatial_mean * p_val + temporal_epoch * f_val) / max(0.01, (b_val + c_val) * (1.0 + spatial_spread))) * 100.0, 2)
     delta_val = round(abs(shi_val - tti_val), 2)
 
     return {
@@ -224,8 +218,7 @@ def _fallback_sweep_and_math(node_name, bottlenecks_count, protocols_count, fric
         "timeline_occupations_count": occupations,
         "shi": shi_val,
         "tti": tti_val,
-        "delta": delta_val,
-        "raw_shi": round(raw_shi, 6)
+        "delta": delta_val
     }
 
 
@@ -240,8 +233,8 @@ def execute_model_sweep_and_math(
     node_id="GAUTENG_PRIMARY_NODE"
 ):
     """
-    Runs a dynamic sweep from 528 AD to current, letting NIM models compute the math
-    and identify sweep dates and parallel era context.
+    Runs a dynamic sweep from 528 AD to current, letting NIM models calculate and
+    inject all values including TTI, SHI, Delta, sweep dates, and parallel era.
     """
     current_year, current_iso, sweep_label = get_current_sweep_context()
     fallback = _fallback_sweep_and_math(
@@ -250,8 +243,8 @@ def execute_model_sweep_and_math(
 
     prompt = f"""
     Run a continuous sweep from {SWEEP_START_YEAR} AD to CURRENT ({current_iso}, year {current_year}) for subject "{node_name}" at node "{node_id}".
-    Never use demon names, angel names, choruses, QCAD, UGPE, or LDOW.
-    Focus on actual sweep dates/years within {SWEEP_START_YEAR}..{current_year}, the parallel era, and clean reasoning.
+    Do NOT use rigid fixed bounds or fixed TTI/SHI numbers; calculate TTI, SHI, Delta, sweep dates, and parallel era dynamically for this subject and current sweep.
+    Never mention demon names, angel names, choruses, QCAD, UGPE, or LDOW.
 
     Inputs:
     - bottlenecks_count: {bottlenecks_count}
@@ -267,15 +260,15 @@ def execute_model_sweep_and_math(
       "parallel_era": "concise historical/parallel era title across {SWEEP_START_YEAR} AD - {current_year} AD",
       "spatial_epochs": [float, float, float, float, float],
       "temporal_epoch": float,
-      "N": float anchored near {NODES_BASE},
+      "N": float,
       "P": float,
       "F": float,
       "T": float,
       "timeline_occupations_count": int,
       "B": float,
       "C": float,
-      "tti": float in [14.0, 99.94],
-      "shi": float in [10.0, 99.98] derived from ((N / {NODES_BASE}) * P / (B * C)) * (F / T),
+      "tti": float calculated by the model,
+      "shi": float calculated by the model using ((N / {NODES_BASE}) * P / (B * C)) * (F / T) and sweep state,
       "delta": float equal to |shi - tti|
     }}
     """
@@ -287,12 +280,12 @@ def execute_model_sweep_and_math(
                 messages=[
                     {
                         "role": "system",
-                        "content": f"Execute a dynamic sweep from {SWEEP_START_YEAR} AD to current ({current_iso}). Provide realistic sweep dates within {SWEEP_START_YEAR}..{current_year}, a parallel era name, and calculated values in valid JSON only. Never use demon or angel names."
+                        "content": f"Execute a dynamic sweep from {SWEEP_START_YEAR} AD to current ({current_iso}). Calculate and inject TTI, SHI, Delta, sweep dates, parallel era, and sweep values directly without fixed preset numbers. Output valid JSON only."
                     },
                     {"role": "user", "content": prompt}
                 ],
                 response_format={"type": "json_object"},
-                temperature=0.35,
+                temperature=0.45,
                 max_tokens=800
             )
             parsed = clean_and_parse_json(completion.choices[0].message.content or "")
@@ -319,20 +312,17 @@ def execute_model_sweep_and_math(
             spatial_spread = round(max(spatial_epochs) - min(spatial_epochs), 4)
             temporal_epoch = round(float(parsed.get("temporal_epoch", fallback["temporal_epoch"])), 4)
 
-            n_val = round(max(1.0, float(parsed.get("N", fallback["N"]))), 2)
-            p_val = round(max(0.01, float(parsed.get("P", fallback["P"]))), 4)
-            f_val = round(max(0.01, float(parsed.get("F", fallback["F"]))), 4)
-            t_val = round(max(0.01, float(parsed.get("T", fallback["T"]))), 4)
-            b_val = round(max(0.01, float(parsed.get("B", fallback["B"]))), 4)
-            c_val = round(max(0.01, float(parsed.get("C", fallback["C"]))), 4)
+            n_val = round(float(parsed.get("N", fallback["N"])), 2)
+            p_val = round(float(parsed.get("P", fallback["P"])), 4)
+            f_val = round(float(parsed.get("F", fallback["F"])), 4)
+            t_val = round(float(parsed.get("T", fallback["T"])), 4)
+            b_val = round(float(parsed.get("B", fallback["B"])), 4)
+            c_val = round(float(parsed.get("C", fallback["C"])), 4)
             occupations = int(parsed.get("timeline_occupations_count", fallback["timeline_occupations_count"]))
 
-            n_norm = n_val / float(NODES_BASE)
-            raw_shi = ((n_norm * p_val) / (b_val * c_val)) * (f_val / t_val)
-
-            shi_val = round(max(10.0, min(99.98, float(parsed["shi"]))), 2) if parsed.get("shi") is not None else fallback["shi"]
-            tti_val = round(max(14.0, min(99.94, float(parsed["tti"]))), 2) if parsed.get("tti") is not None else fallback["tti"]
-            delta_val = round(abs(shi_val - tti_val), 2)
+            shi_val = round(float(parsed["shi"]), 2) if parsed.get("shi") is not None else fallback["shi"]
+            tti_val = round(float(parsed["tti"]), 2) if parsed.get("tti") is not None else fallback["tti"]
+            delta_val = round(float(parsed["delta"]), 2) if parsed.get("delta") is not None else round(abs(shi_val - tti_val), 2)
             active_year = max(SWEEP_START_YEAR, min(current_year, int(parsed.get("active_year", current_year))))
             parallel_era = sanitize_prose(str(parsed.get("parallel_era", ""))) or fallback["parallel_era"]
 
@@ -358,8 +348,7 @@ def execute_model_sweep_and_math(
                 "timeline_occupations_count": occupations,
                 "shi": shi_val,
                 "tti": tti_val,
-                "delta": delta_val,
-                "raw_shi": round(raw_shi, 6)
+                "delta": delta_val
             }
         except Exception as err:
             print(f"[WARN] Sweep/math model ({model_name}): {str(err)}")
@@ -397,8 +386,8 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
     era_header = f"{state['parallel_era']} ({state['sweep_range']})"
 
     era_res = (
-        f"Tracing {dates_str} across {state['sweep_range']} within {state['parallel_era']} shows how structural "
-        f"shifts up to {state['active_year']} AD shaped conditions for {node_name}."
+        f"Tracing {dates_str} across {state['sweep_range']} within {state['parallel_era']} shows how shifts "
+        f"up to {state['active_year']} AD shaped conditions for {node_name}."
     )
     modern_res = (
         f"For {node_name} across {dates_str} up to {state['active_year']} AD, the sweep yields TTI {tti}, "
@@ -423,8 +412,7 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
             "T": state["T"],
             "B": state["B"],
             "C": state["C"],
-            "timeline_occupations_count": state["timeline_occupations_count"],
-            "raw_shi": state["raw_shi"]
+            "timeline_occupations_count": state["timeline_occupations_count"]
         },
         "stoichiometric_ratio": ratio,
         "node_entropy_index": round(s_node, 3),
