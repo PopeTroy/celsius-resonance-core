@@ -1,0 +1,25 @@
+{
+  "registry": "nvcr.io/nim",
+  "models": [
+    {
+      "role": "sweep_and_epoch_primary",
+      "image": "nvcr.io/nim/google/gemma-2-27b-instruct:latest",
+      "model_id": "nvidia/gemma-2-27b-instruct"
+    },
+    {
+      "role": "narrative_and_scripture_primary",
+      "image": "nvcr.io/nim/google/gemma-2-9b-instruct:latest",
+      "model_id": "nvidia/gemma-2-9b-instruct"
+    },
+    {
+      "role": "json_repair_agent",
+      "image": "nvcr.io/nim/google/codegemma-7b:latest",
+      "model_id": "nvidia/codegemma-7b"
+    },
+    {
+      "role": "secondary_reasoning",
+      "image": "nvcr.io/nim/nvidia/nemotron-3.5-lightning-30b-a3b:latest",
+      "model_id": "nvidia/nemotron-3.5-lightning-30b-a3b"
+    }
+  ]
+}
