@@ -70,30 +70,6 @@ def get_current_sweep_context():
     return current_year, current_iso, f"Sweep {SWEEP_START_YEAR} AD - {current_year} AD"
 
 
-def format_parallel_era_with_dates(era_title: str, dates: List[str], current_year: int) -> str:
-    """
-    Ensures the parallel era string states the actual date/dates relating to the parallel era
-    inside parentheses (...).
-    """
-    clean_title = re.sub(r"\s*\([^)]*\)\s*", " ", era_title or "").strip()
-    if not clean_title:
-        clean_title = "Historical & Structural Progression"
-
-    extracted_dates: List[str] = []
-    for d in (dates or []):
-        m = re.search(r"\b(\d{3,4})\s*(?:AD|CE|BC|BCE)?\b", str(d), flags=re.IGNORECASE)
-        if m:
-            yr_str = f"{m.group(1)} AD"
-            if yr_str not in extracted_dates:
-                extracted_dates.append(yr_str)
-
-    if not extracted_dates:
-        extracted_dates = [f"{SWEEP_START_YEAR} AD", f"{current_year} AD"]
-
-    date_span = extracted_dates[0] if len(extracted_dates) == 1 else f"{extracted_dates[0]} - {extracted_dates[-1]}"
-    return f"{clean_title} ({date_span})"
-
-
 # =====================================================================
 # 1. SWEEP VECTORS & STABILIZING PROFILES (NO NAMED ENTITIES)
 # =====================================================================
@@ -108,37 +84,26 @@ STABILIZING_PROFILES = [
 ]
 
 # =====================================================================
-# 2. NIM MODEL POOLS (GEMMA, NEMOTRON, PARAKEET & CODEGEMMA)
+# 2. NIM MODEL POOLS (GEMMA 2 & CODEGEMMA PRIMARY)
 # =====================================================================
 SWEEP_ENGINE_NIM_MODELS = [
     "nvidia/gemma-2-27b-instruct",
     "nvidia/nemotron-3.5-lightning-30b-a3b",
-    "nvidia/nemotron-3.5-bolt-e4b",
-    "nvidia/nemotron-3-super-120b-a12b",
-    "nvidia/gemma-2-9b-instruct",
-    "nvidia/parakeet-tdt-0.6b-v2",
     "minimaxai/minimax-m3.1-flash",
-    "qwen/qwen4-35b-a3b"
+    "qwen/qwen4-35b-a3b",
+    "nvidia/nemotron-3-super-120b-a12b"
 ]
 
 EPOCH_NIM_MODELS = [
     "nvidia/gemma-2-27b-instruct",
     "nvidia/nemotron-3.5-lightning-30b-a3b",
-    "nvidia/nemotron-3-super-120b-a12b",
-    "nvidia/gemma-2-9b-instruct",
-    "nvidia/nemotron-3.5-bolt-e4b",
-    "nvidia/parakeet-tdt-0.6b-v2",
     "minimaxai/minimax-m3.1-flash",
     "qwen/qwen4-35b-a3b"
 ]
 
 NARRATIVE_NIM_MODELS = [
     "nvidia/gemma-2-9b-instruct",
-    "nvidia/gemma-2-27b-instruct",
     "nvidia/nemotron-3.5-lightning-30b-a3b",
-    "nvidia/nemotron-3.5-bolt-e4b",
-    "nvidia/nemotron-3-super-120b-a12b",
-    "nvidia/parakeet-tdt-0.6b-v2",
     "minimaxai/minimax-m3.1-flash",
     "qwen/qwen4-35b-a3b",
     "mistralai/mixtral-8x22b-instruct-v0.1"
@@ -146,21 +111,15 @@ NARRATIVE_NIM_MODELS = [
 
 SCRIPTURE_NIM_MODELS = [
     "nvidia/gemma-2-9b-instruct",
-    "nvidia/gemma-2-27b-instruct",
     "nvidia/nemotron-3.5-lightning-30b-a3b",
-    "nvidia/nemotron-3.5-bolt-e4b",
-    "nvidia/nemotron-3-super-120b-a12b",
-    "nvidia/parakeet-tdt-0.6b-v2",
     "qwen/qwen4-35b-a3b",
-    "minimaxai/minimax-m3.1-flash"
+    "minimaxai/minimax-m3.1-flash",
+    "nvidia/nemotron-3-super-120b-a12b"
 ]
 
 JSON_REPAIR_NIM_MODELS = [
     "nvidia/codegemma-7b",
-    "nvidia/gemma-2-9b-instruct",
-    "nvidia/gemma-2-27b-instruct",
-    "nvidia/nemotron-3.5-bolt-e4b",
-    "nvidia/parakeet-tdt-0.6b-v2"
+    "nvidia/gemma-2-9b-instruct"
 ]
 
 DOWNLOADABLE_NIM_MANIFEST = {
@@ -169,10 +128,7 @@ DOWNLOADABLE_NIM_MANIFEST = {
         {"role": "sweep_and_epoch_primary", "image": "nvcr.io/nim/google/gemma-2-27b-instruct:latest", "model_id": "nvidia/gemma-2-27b-instruct"},
         {"role": "narrative_and_scripture_primary", "image": "nvcr.io/nim/google/gemma-2-9b-instruct:latest", "model_id": "nvidia/gemma-2-9b-instruct"},
         {"role": "json_repair_agent", "image": "nvcr.io/nim/google/codegemma-7b:latest", "model_id": "nvidia/codegemma-7b"},
-        {"role": "nemotron_lightning", "image": "nvcr.io/nim/nvidia/nemotron-3.5-lightning-30b-a3b:latest", "model_id": "nvidia/nemotron-3.5-lightning-30b-a3b"},
-        {"role": "nemotron_bolt", "image": "nvcr.io/nim/nvidia/nemotron-3.5-bolt-e4b:latest", "model_id": "nvidia/nemotron-3.5-bolt-e4b"},
-        {"role": "nemotron_super", "image": "nvcr.io/nim/nvidia/nemotron-3-super-120b-a12b:latest", "model_id": "nvidia/nemotron-3-super-120b-a12b"},
-        {"role": "parakeet_nim", "image": "nvcr.io/nim/nvidia/parakeet-tdt-0.6b-v2:latest", "model_id": "nvidia/parakeet-tdt-0.6b-v2"}
+        {"role": "secondary_reasoning", "image": "nvcr.io/nim/nvidia/nemotron-3.5-lightning-30b-a3b:latest", "model_id": "nvidia/nemotron-3.5-lightning-30b-a3b"}
     ]
 }
 
@@ -440,11 +396,6 @@ def _fallback_sweep_and_math(node_name, bottlenecks_count, protocols_count, fric
         tti_ugpe = round(shi_ugpe * (1.0 - min(0.04, drift_tot * 0.08)), 2)
         delta_val = round(abs(shi_ugpe - tti_ugpe), 2)
 
-        sweep_dates = [f"{y} AD" for y in sweep_years]
-        parallel_era = format_parallel_era_with_dates(
-            "Historical & Structural Progression", sweep_dates, current_year
-        )
-
         with _TRACER.start_as_current_span("sweep.delta.calculated") as delta_span:
             delta_span.set_attribute("sweep.delta", delta_val)
             delta_span.set_attribute("sweep.d_crit", D_CRIT)
@@ -459,8 +410,8 @@ def _fallback_sweep_and_math(node_name, bottlenecks_count, protocols_count, fric
             "sweep_range": sweep_label,
             "current_timestamp": current_iso,
             "active_year": current_year,
-            "sweep_dates": sweep_dates,
-            "parallel_era": parallel_era,
+            "sweep_dates": [f"{y} AD" for y in sweep_years],
+            "parallel_era": f"Cosmogenesis Sweep ({SWEEP_START_YEAR} AD - {current_year} AD)",
             "spatial_epochs": spatial_epochs,
             "spatial_mean": spatial_mean,
             "spatial_spread": spatial_spread,
@@ -499,8 +450,7 @@ def execute_model_sweep_and_math(
     prompt = f"""
     Run a continuous sweep from {SWEEP_START_YEAR} AD to CURRENT ({current_iso}, year {current_year}) for subject "{node_name}" at node "{node_id}".
     Use telemetry constants Phi_Newton={PHI_NEWTON}, Phi_Einstein={PHI_EINSTEIN}, kappa_Q={KAPPA_Q}, k={K_CONST}, g={G_ACCEL}, D_crit={D_CRIT}.
-    In parallel_era, state the actual date or date range belonging to that parallel era inside parentheses (...).
-    Never mention demon names, angel names, choruses, QCAD, UGPE, or LDOW in prose fields.
+    Never mention demon names, angel names, choruses, QCAD, UGPE, or LDOW in your prose fields.
 
     Inputs:
     - bottlenecks_count: {bottlenecks_count}
@@ -514,7 +464,7 @@ def execute_model_sweep_and_math(
     {{
       "active_year": int between {SWEEP_START_YEAR} and {current_year},
       "sweep_dates": ["528 AD", "year AD", "year AD", "year AD", "{current_year} AD"],
-      "parallel_era": "Era Title (Start Year AD - End Year AD)",
+      "parallel_era": "concise historical/parallel era title across {SWEEP_START_YEAR} AD - {current_year} AD",
       "temporal_epoch": float,
       "N": float,
       "P": float,
@@ -538,14 +488,14 @@ def execute_model_sweep_and_math(
                 messages=[
                     {
                         "role": "system",
-                        "content": f"Execute a deterministic sweep from {SWEEP_START_YEAR} AD to current ({current_iso}). Calculate TTI_UGPE, SHI_UGPE, and Delta and format parallel_era with its dates in parentheses. Return valid JSON only."
+                        "content": f"Execute a deterministic sweep from {SWEEP_START_YEAR} AD to current ({current_iso}). Return valid JSON only."
                     },
                     {"role": "user", "content": prompt}
                 ],
                 response_format={"type": "json_object"},
                 temperature=0.0,
                 top_p=0.01,
-                max_tokens=1200
+                max_tokens=800
             )
             parsed = clean_and_parse_json(completion.choices[0].message.content or "", nim_client=nim_client)
 
@@ -588,11 +538,7 @@ def execute_model_sweep_and_math(
                 delta_span.set_attribute("sweep.d_crit", D_CRIT)
 
             active_year = max(SWEEP_START_YEAR, min(current_year, int(parsed.get("active_year", current_year))))
-
-            raw_era = sanitize_prose(str(parsed.get("parallel_era", "")))
-            era_paren_match = re.search(r"\(([^)]+)\)", raw_era)
-            era_dates = [era_paren_match.group(1).strip()] if era_paren_match else clean_dates
-            parallel_era = format_parallel_era_with_dates(raw_era, era_dates, current_year)
+            parallel_era = sanitize_prose(str(parsed.get("parallel_era", ""))) or fallback["parallel_era"]
 
             return {
                 "source": f"nim_model:{model_name}",
@@ -656,11 +602,11 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
     tti_ugpe = state["tti_ugpe"]
     delta = state["delta"]
     dates_str = ", ".join(state["sweep_dates"])
-    era_header = f"{state['parallel_era']} [{state['sweep_range']}]"
+    era_header = f"{state['parallel_era']} ({state['sweep_range']})"
 
     era_res = (
-        f"Across {dates_str} within {state['parallel_era']}, this structural pattern recurred across "
-        f"{state['timeline_occupations_count']} sweep checkpoints up to {state['active_year']} AD."
+        f"Tracing {dates_str} across {state['sweep_range']} within {state['parallel_era']} shows how shifts "
+        f"up to {state['active_year']} AD shaped conditions for {node_name}."
     )
     modern_res = (
         f"For {node_name} across {dates_str} up to {state['active_year']} AD, the sweep yields TTI_UGPE {tti_ugpe}, "
@@ -717,19 +663,13 @@ def run_epoch_analysis(nim_client, node, calculated_metrics):
     Parallel era: {calculated_metrics['parallel_era']}
     Calculated indices: TTI_UGPE={modern['tti_ugpe']}, SHI_UGPE={modern['shi_ugpe']}, Delta={modern['delta']}
 
-    In "era_resolution", explicitly break down:
-    1) How many times this pattern was found across the {calculated_metrics['sweep_range']} sweep (with dates from {dates_str}).
-    2) How many times humanity succeeded against that pattern across those occurrences.
-    3) The odds for a better summative resolution for {node} given TTI_UGPE={modern['tti_ugpe']}, SHI_UGPE={modern['shi_ugpe']}, and Delta={modern['delta']}.
-
-    In "modern_resolution", explain what TTI_UGPE {modern['tti_ugpe']}, SHI_UGPE {modern['shi_ugpe']}, and Delta {modern['delta']} mean for {node} across the sweep.
-
+    Write two clear, concise paragraphs grounded in the sweep dates, parallel era, and TTI_UGPE/SHI_UGPE/Delta balance.
     Do NOT dump raw formula parameters (no N=..., P=..., F=..., T=..., B=..., C=...).
     Do NOT use demon names, angel names, choruses, QCAD, UGPE, or LDOW.
 
     Return strictly valid JSON:
     {{
-      "era_resolution": "pattern count in the sweep, humanity success count, and odds for a better summative resolution across {dates_str} and {calculated_metrics['parallel_era']}",
+      "era_resolution": "historical sweep progression across {dates_str} and {calculated_metrics['parallel_era']} up to {calculated_metrics['era_year']} AD",
       "modern_resolution": "what TTI_UGPE {modern['tti_ugpe']}, SHI_UGPE {modern['shi_ugpe']}, and Delta {modern['delta']} mean for {node} across the sweep"
     }}
     """
@@ -739,13 +679,13 @@ def run_epoch_analysis(nim_client, node, calculated_metrics):
             completion = nim_client.chat.completions.create(
                 model=model_id,
                 messages=[
-                    {"role": "system", "content": "Break down pattern occurrences in the sweep, humanity success count, and odds for a better summative resolution alongside TTI_UGPE, SHI_UGPE, and Delta reasoning. Never dump raw variable lists or demon/angel names. Output JSON only."},
+                    {"role": "system", "content": "Write focused sweep and parallel-era analysis referencing concrete dates and index meaning. Never dump raw variable lists or demon/angel names. Output JSON only."},
                     {"role": "user", "content": prompt}
                 ],
                 response_format={"type": "json_object"},
                 temperature=0.0,
                 top_p=0.01,
-                max_tokens=1300
+                max_tokens=850
             )
             parsed = clean_and_parse_json(completion.choices[0].message.content or "", nim_client=nim_client)
             if parsed:
@@ -784,7 +724,7 @@ def query_rag_instance(nim_client, model_name, lens_name, lens_directive, node, 
         response_format={"type": "json_object"},
         temperature=0.0,
         top_p=0.01,
-        max_tokens=1300
+        max_tokens=900
     )
     return clean_and_parse_json(completion.choices[0].message.content or "", nim_client=nim_client)
 
@@ -823,7 +763,7 @@ def run_end_user_narratives(nim_client, node, calculated_metrics):
                 response_format={"type": "json_object"},
                 temperature=0.0,
                 top_p=0.01,
-                max_tokens=1300
+                max_tokens=900
             )
             parsed = clean_and_parse_json(completion.choices[0].message.content or "", nim_client=nim_client)
             if parsed:
@@ -885,7 +825,7 @@ def select_dynamic_prophetic_anchor(nim_client, node_name, calculated_metrics, e
                 response_format={"type": "json_object"},
                 temperature=0.0,
                 top_p=0.01,
-                max_tokens=700
+                max_tokens=450
             )
             parsed = clean_and_parse_json(completion.choices[0].message.content or "", nim_client=nim_client)
             ref = sanitize_prose(str(parsed.get("reference", "")))
@@ -909,11 +849,6 @@ def synthesize_detailed_report(nim_client, node, session_id, calculated_metrics,
     meanings = calculated_metrics["qualitative_meanings"]
     npftbc = calculated_metrics["sweep_npftbc"]
     dates_str = ", ".join(calculated_metrics["sweep_dates"])
-    parallel_era = format_parallel_era_with_dates(
-        calculated_metrics["parallel_era"],
-        calculated_metrics["sweep_dates"],
-        calculated_metrics["era_year"]
-    )
     anchor = select_dynamic_prophetic_anchor(
         nim_client, node, calculated_metrics, epoch_data=epoch_data, narratives=narratives
     )
@@ -954,7 +889,7 @@ def synthesize_detailed_report(nim_client, node, session_id, calculated_metrics,
     justification_part = f" — {anchor['justification']}" if anchor.get("justification") else ""
     clean_context = sanitize_prose(
         f"{anchor['reference']}: \"{anchor['text']}\"{justification_part} "
-        f"[{node}, {parallel_era}, sweep dates {dates_str}, year {calculated_metrics['era_year']} AD]."
+        f"[{node}, {calculated_metrics['parallel_era']}, sweep dates {dates_str}, year {calculated_metrics['era_year']} AD]."
     )
 
     return {
@@ -965,9 +900,9 @@ def synthesize_detailed_report(nim_client, node, session_id, calculated_metrics,
         "shi": modern["shi_ugpe"],
         "delta": modern["delta"],
         "sweep_dates": calculated_metrics["sweep_dates"],
-        "parallel_era": parallel_era,
+        "parallel_era": calculated_metrics["parallel_era"],
         "sweep_npftbc": npftbc,
-        "historical_parallel": parallel_era,
+        "historical_parallel": meanings["parallel_era_header"],
         "era_resolution": best_era_res,
         "modern_resolution": best_modern_res,
         "biblical_tie": {
