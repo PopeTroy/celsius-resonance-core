@@ -6,10 +6,17 @@ import asyncio
 import datetime
 import hashlib
 import urllib.request
+import urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from typing import List, Optional, Dict, Any
 
-import requests
+try:
+    import requests
+    HAS_REQUESTS = True
+except ImportError:
+    requests = None
+    HAS_REQUESTS = False
+
 from pydantic import BaseModel, Field
 from openai import OpenAI
 
@@ -175,14 +182,34 @@ class WordPressPublisher:
             raise ValueError("Missing WP_BASE_URL, WP_USERNAME, or WP_APP_PASSWORD.")
 
         endpoint = f"{self.base_url}/wp-json/wp/v2/posts"
-        response = requests.post(
+        body_dict = validated.model_dump(exclude_none=True)
+
+        if HAS_REQUESTS:
+            response = requests.post(
+                endpoint,
+                auth=(self.username, self.app_password),
+                json=body_dict,
+                timeout=self.timeout
+            )
+            response.raise_for_status()
+            return response.json()
+
+        import base64
+        token = base64.b64encode(f"{self.username}:{self.app_password}".encode("utf-8")).decode("ascii")
+        req = urllib.request.Request(
             endpoint,
-            auth=(self.username, self.app_password),
-            json=validated.model_dump(exclude_none=True),
-            timeout=self.timeout
+            data=json.dumps(body_dict).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Basic {token}"
+            },
+            method="POST"
         )
-        response.raise_for_status()
-        return response.json()
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            raise RuntimeError(f"WordPress HTTP {exc.code}: {exc.read().decode('utf-8', errors='replace')}") from exc
 
 
 def build_wp_post_from_audit(audit_data: Dict[str, Any], status: str = "draft") -> WPPostSchema:
