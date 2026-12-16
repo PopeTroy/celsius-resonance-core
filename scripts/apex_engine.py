@@ -62,12 +62,42 @@ K_CONST = 0.666
 G_ACCEL = 9.80665
 D_CRIT = 6.66
 
+# Quantum Clock Cycle Time Dilation (1:6000 ratio)
+QUANTUM_CLOCK_SCALE = 6000.0
+QUANTUM_TIME_DILATION_RATIO = 1.0 / QUANTUM_CLOCK_SCALE
+
+# Brus Equation Nano-Scale Constants (SI / eV helpers)
+H_PLANCK = 6.62607015e-34
+M_ELECTRON = 9.1093837015e-31
+E_CHARGE = 1.602176634e-19
+EPS_0 = 8.8541878128e-12
+
 
 def get_current_sweep_context():
     now = datetime.datetime.now()
     current_year = now.year
     current_iso = now.strftime("%Y-%m-%d %H:%M:%S")
     return current_year, current_iso, f"Sweep {SWEEP_START_YEAR} AD - {current_year} AD"
+
+
+def format_parallel_era_with_dates(era_title: str, dates: List[str], current_year: int) -> str:
+    clean_title = re.sub(r"\s*\([^)]*\)\s*", " ", era_title or "").strip()
+    if not clean_title:
+        clean_title = "Historical & Structural Progression"
+
+    extracted_dates: List[str] = []
+    for d in (dates or []):
+        m = re.search(r"\b(\d{3,4})\s*(?:AD|CE|BC|BCE)?\b", str(d), flags=re.IGNORECASE)
+        if m:
+            yr_str = f"{m.group(1)} AD"
+            if yr_str not in extracted_dates:
+                extracted_dates.append(yr_str)
+
+    if not extracted_dates:
+        extracted_dates = [f"{SWEEP_START_YEAR} AD", f"{current_year} AD"]
+
+    date_span = extracted_dates[0] if len(extracted_dates) == 1 else f"{extracted_dates[0]} - {extracted_dates[-1]}"
+    return f"{clean_title} ({date_span})"
 
 
 # =====================================================================
@@ -135,11 +165,288 @@ DOWNLOADABLE_NIM_MANIFEST = {
 RAG_LENSES = [
     ("sweep_dates_rag", "Trace concrete dates and turning points along the 528 AD to current sweep for the subject and explain what each date shift means."),
     ("parallel_era_rag", "Identify the parallel era and historical progression from 528 AD to current and connect it to the subject's current state."),
+    ("nanoscale_brus_rag", "Connect nano-scale Brus confinement shift, 1:6000 quantum clock time dilation, and ML-DIP sweep stability to the subject's structural trajectory."),
     ("execution_steps_rag", "Provide concrete, actionable steps for the subject based on the 528 AD to current sweep and calculated TTI_UGPE, SHI_UGPE, and Delta.")
 ]
 
 _RESPONSE_CACHE = {}
 _EXECUTOR = ThreadPoolExecutor(max_workers=8)
+
+
+# =====================================================================
+# 2A. LIGHTWEIGHT BANDIT MODEL ROUTER
+# =====================================================================
+class ModelBanditRouter:
+    def __init__(self, state_path: str = "data/model_bandit_scores.json"):
+        self.state_path = state_path
+        self.scores: Dict[str, float] = {}
+        self._load()
+
+    def _load(self) -> None:
+        if os.path.exists(self.state_path):
+            try:
+                with open(self.state_path, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if isinstance(data, dict):
+                    self.scores = {str(k): float(v) for k, v in data.items()}
+            except Exception:
+                self.scores = {}
+
+    def _save(self) -> None:
+        try:
+            os.makedirs(os.path.dirname(self.state_path) or ".", exist_ok=True)
+            with open(self.state_path, "w", encoding="utf-8") as f:
+                json.dump(self.scores, f, indent=2)
+        except Exception:
+            pass
+
+    def record(self, model_id: str, reward: float) -> None:
+        current = self.scores.get(model_id, 0.0)
+        self.scores[model_id] = round(max(-10.0, min(25.0, current + reward)), 3)
+        self._save()
+
+    def rank_models(self, models: List[str]) -> List[str]:
+        indexed = {m: idx for idx, m in enumerate(models)}
+        return sorted(models, key=lambda m: (-self.scores.get(m, 0.0), indexed[m]))
+
+
+BANDIT_ROUTER = ModelBanditRouter()
+
+
+# =====================================================================
+# 2B. BRUS EQUATION, 1:6000 QUANTUM CLOCK DILATION & ML-DIP ENGINE
+# =====================================================================
+def compute_quantum_time_dilation(current_year: int, node_hash: int) -> Dict[str, Any]:
+    """
+    Computes time dilation at a 1:6000 quantum clock cycle ratio
+    (1 quantum clock cycle per 6000 reference sweep cycles).
+    """
+    sweep_years = max(1, current_year - SWEEP_START_YEAR)
+    reference_cycles = int(NODES_BASE * (sweep_years / 100.0))
+    quantum_clock_cycles = round(reference_cycles * QUANTUM_TIME_DILATION_RATIO, 4)
+    dilated_years = round(sweep_years * QUANTUM_TIME_DILATION_RATIO, 6)
+    phase_offset = round(((node_hash & 0xFFF) / 4095.0) * QUANTUM_TIME_DILATION_RATIO, 8)
+
+    return {
+        "ratio_label": "1:6000",
+        "dilation_factor": QUANTUM_TIME_DILATION_RATIO,
+        "clock_scale": QUANTUM_CLOCK_SCALE,
+        "reference_sweep_years": sweep_years,
+        "dilated_quantum_years": dilated_years,
+        "reference_cycles": reference_cycles,
+        "quantum_clock_cycles": quantum_clock_cycles,
+        "phase_offset": phase_offset
+    }
+
+
+def compute_brus_nanoscale_sweep(node_hash: int, bottlenecks_count: int, protocols_count: int) -> Dict[str, Any]:
+    radii_nm = [round(2.0 + k * 1.25 + ((node_hash >> (k * 5)) % 4) * 0.25, 3) for k in range(5)]
+    m_e_star = 0.13 * M_ELECTRON
+    m_h_star = 0.45 * M_ELECTRON
+    eps_r = 10.6 + ((node_hash >> 19) % 5) * 0.4
+
+    confinement_ev: List[float] = []
+    for r_nm in radii_nm:
+        r_m = max(1e-9, r_nm * 1e-9)
+        kinetic_j = (H_PLANCK ** 2) / (8.0 * (r_m ** 2)) * ((1.0 / m_e_star) + (1.0 / m_h_star))
+        coulomb_j = (1.786 * (E_CHARGE ** 2)) / (4.0 * math.pi * EPS_0 * eps_r * r_m)
+        delta_e_ev = max(0.01, (kinetic_j - coulomb_j) / E_CHARGE)
+        confinement_ev.append(round(delta_e_ev, 4))
+
+    if HAS_NUMPY:
+        arr_r = np.array(radii_nm, dtype=float)
+        arr_e = np.array(confinement_ev, dtype=float)
+        mean_r = float(np.mean(arr_r))
+        mean_e = float(np.mean(arr_e))
+        spread_e = float(np.ptp(arr_e))
+    else:
+        mean_r = sum(radii_nm) / len(radii_nm)
+        mean_e = sum(confinement_ev) / len(confinement_ev)
+        spread_e = max(confinement_ev) - min(confinement_ev)
+
+    ratio_bp = bottlenecks_count / max(1, protocols_count)
+    nano_coherence = round(min(1.0, max(0.05, 1.0 / (1.0 + 0.15 * spread_e + 0.08 * ratio_bp))), 4)
+
+    return {
+        "radii_nm": radii_nm,
+        "brus_delta_eg_ev": confinement_ev,
+        "mean_radius_nm": round(mean_r, 4),
+        "mean_brus_ev": round(mean_e, 4),
+        "brus_spread_ev": round(spread_e, 4),
+        "dielectric_eps_r": round(eps_r, 2),
+        "nano_coherence": nano_coherence
+    }
+
+
+def ml_dip_sweep_estimator(
+    node_name: str,
+    bottlenecks_count: int,
+    protocols_count: int,
+    friction_freqs: List[float],
+    stabilizer_freqs: List[float],
+    s_node: float,
+    brus_metrics: Dict[str, Any],
+    time_dilation: Optional[Dict[str, Any]] = None
+) -> Dict[str, float]:
+    f_vals = friction_freqs or [3.33]
+    s_vals = stabilizer_freqs or [4.045]
+    q_cycles = float((time_dilation or {}).get("quantum_clock_cycles", 1.0))
+
+    if HAS_NUMPY:
+        x_vec = np.array([
+            float(bottlenecks_count),
+            float(protocols_count),
+            float(np.mean(f_vals)),
+            float(np.mean(s_vals)),
+            float(s_node),
+            float(brus_metrics["mean_brus_ev"]),
+            float(brus_metrics["nano_coherence"]),
+            min(10.0, q_cycles * QUANTUM_TIME_DILATION_RATIO * 100.0)
+        ], dtype=float)
+        w_vec = np.array([0.14, -0.09, 0.0021, -0.0016, 0.19, 0.08, -0.22, 0.015], dtype=float)
+        raw_impulse = float(np.dot(x_vec, w_vec))
+        dip_attenuation = float(1.0 / (1.0 + math.exp(-raw_impulse)))
+    else:
+        f_mean = sum(f_vals) / len(f_vals)
+        s_mean = sum(s_vals) / len(s_vals)
+        raw_impulse = (
+            0.14 * bottlenecks_count
+            - 0.09 * protocols_count
+            + 0.0021 * f_mean
+            - 0.0016 * s_mean
+            + 0.19 * s_node
+            + 0.08 * brus_metrics["mean_brus_ev"]
+            - 0.22 * brus_metrics["nano_coherence"]
+            + 0.015 * min(10.0, q_cycles * QUANTUM_TIME_DILATION_RATIO * 100.0)
+        )
+        dip_attenuation = 1.0 / (1.0 + math.exp(-max(-20.0, min(20.0, raw_impulse))))
+
+    drift_ml_dip = round(max(0.02, min(0.85, DRIFT_TOT_TELEMETRY * (0.75 + 0.50 * dip_attenuation))), 4)
+    s_omega_ml_dip = round(
+        S_OMEGA_TELEMETRY * (0.90 + 0.15 * brus_metrics["nano_coherence"] * (1.0 - 0.1 * dip_attenuation)),
+        3
+    )
+    pattern_hits = max(1, int(round(bottlenecks_count + (dip_attenuation * 4.0) + (brus_metrics["mean_brus_ev"] * 2.0))))
+    humanity_successes = max(0, min(pattern_hits, int(round(pattern_hits * (0.55 + 0.35 * brus_metrics["nano_coherence"])))))
+
+    return {
+        "dip_attenuation": round(dip_attenuation, 4),
+        "drift_ml_dip": drift_ml_dip,
+        "s_omega_ml_dip": s_omega_ml_dip,
+        "pattern_hits": pattern_hits,
+        "humanity_successes": humanity_successes
+    }
+
+
+# =====================================================================
+# 2C. GEMMA EPHEMERAL PER-CALL RAG STORE
+# =====================================================================
+class EphemeralGemmaRAGIndex:
+    def __init__(self, chunks: List[Dict[str, Any]]):
+        self._chunks = chunks
+
+    @classmethod
+    def from_sweep_state(cls, node_name: str, calculated_metrics: Dict[str, Any]) -> "EphemeralGemmaRAGIndex":
+        modern = calculated_metrics["modern_uesp"]
+        npftbc = calculated_metrics["sweep_npftbc"]
+        brus = calculated_metrics.get("nanoscale_brus", {})
+        dilation = calculated_metrics.get("quantum_time_dilation", {})
+        dates_str = ", ".join(calculated_metrics["sweep_dates"])
+        chunks = [
+            {
+                "id": "sweep_dates",
+                "tags": {"dates", "sweep", "era", "history", "528", "year"},
+                "text": f"Node={node_name}; Range={calculated_metrics['sweep_range']}; Dates={dates_str}; ActiveYear={calculated_metrics['era_year']} AD; ParallelEra={calculated_metrics['parallel_era']}."
+            },
+            {
+                "id": "ugpe_indices",
+                "tags": {"tti", "shi", "delta", "indices", "resolution", "odds", "protocol"},
+                "text": f"TTI_UGPE={modern['tti_ugpe']}; SHI_UGPE={modern['shi_ugpe']}; Delta={modern['delta']}; Guardrail={D_CRIT}."
+            },
+            {
+                "id": "brus_nanoscale",
+                "tags": {"nano", "brus", "confinement", "radius", "dip", "ml", "scale", "dilation", "quantum", "clock"},
+                "text": f"BrusRadiiNm={brus.get('radii_nm', [])}; BrusDeltaEgEv={brus.get('brus_delta_eg_ev', [])}; NanoCoherence={brus.get('nano_coherence', 0.5)}; TimeDilation=1:6000 ({dilation.get('quantum_clock_cycles', 0)} quantum cycles)."
+            },
+            {
+                "id": "pattern_stats",
+                "tags": {"pattern", "occurrences", "success", "humanity", "odds", "bottlenecks", "protocols"},
+                "text": f"PatternOccurrences={npftbc.get('pattern_occurrences', 1)}; HumanitySuccesses={npftbc.get('humanity_successes', 1)}; Bottlenecks={calculated_metrics['bottlenecks_found']}; Protocols={calculated_metrics['protocols_applied']}."
+            }
+        ]
+        return cls(chunks)
+
+    def retrieve(self, query_text: str, top_k: int = 2) -> str:
+        tokens = set(re.findall(r"[a-z0-9_]+", (query_text or "").lower()))
+        ranked = sorted(
+            [(len(tokens & ch["tags"]), -idx, ch["text"]) for idx, ch in enumerate(self._chunks)],
+            reverse=True
+        )
+        selected = [item[2] for item in ranked[:max(1, top_k)]]
+        return " | ".join(selected)
+
+    def clear(self) -> None:
+        self._chunks.clear()
+
+
+def run_ephemeral_gemma_rag(
+    nim_client: OpenAI,
+    rag_index: EphemeralGemmaRAGIndex,
+    instance_id: str,
+    lens_directive: str,
+    node: str,
+    calculated_metrics: Dict[str, Any]
+) -> Dict[str, Any]:
+    ephemeral_context = rag_index.retrieve(f"{instance_id} {lens_directive} {node}", top_k=2)
+    modern = calculated_metrics["modern_uesp"]
+    dates_str = ", ".join(calculated_metrics["sweep_dates"])
+
+    prompt = f"""
+    Ephemeral RAG Instance: {instance_id}
+    Ephemeral RAG Context: {ephemeral_context}
+    Subject: "{node}"
+    Parallel Era: {calculated_metrics['parallel_era']}
+    Sweep Dates: {dates_str}
+    Directive: {lens_directive}
+
+    Return strictly valid JSON:
+    {{
+      "modern_resolution": "concise sweep and era reasoning for {node} using TTI_UGPE {modern['tti_ugpe']}, SHI_UGPE {modern['shi_ugpe']}, and Delta {modern['delta']}",
+      "protocol": "concrete action steps for {node}"
+    }}
+    """
+
+    gemma_pool = BANDIT_ROUTER.rank_models([
+        "nvidia/gemma-2-9b-instruct",
+        "nvidia/gemma-2-27b-instruct",
+        "nvidia/nemotron-3.5-lightning-30b-a3b",
+        "qwen/qwen4-35b-a3b"
+    ])
+
+    for model_id in gemma_pool:
+        try:
+            completion = nim_client.chat.completions.create(
+                model=model_id,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "Answer strictly from the provided ephemeral RAG context. Never dump raw variable lists or demon/angel names. Output JSON only."
+                    },
+                    {"role": "user", "content": prompt}
+                ],
+                response_format={"type": "json_object"},
+                temperature=0.0,
+                top_p=0.01,
+                max_tokens=900
+            )
+            parsed = clean_and_parse_json(completion.choices[0].message.content or "", nim_client=nim_client)
+            if parsed:
+                BANDIT_ROUTER.record(model_id, 1.0)
+                return parsed
+        except Exception as err:
+            BANDIT_ROUTER.record(model_id, -1.0)
+            print(f"[WARN] Ephemeral Gemma RAG ({instance_id} / {model_id}): {str(err)}")
+    return {}
 
 
 def write_nim_manifest(output_path: str = "data/models_manifest.json") -> str:
@@ -274,7 +581,7 @@ def resolve_geo_node():
 
 def repair_json_with_codegemma(broken_text: str, nim_client: Optional[OpenAI] = None) -> Dict[str, Any]:
     client = nim_client or get_nim_client()
-    for model_id in JSON_REPAIR_NIM_MODELS:
+    for model_id in BANDIT_ROUTER.rank_models(JSON_REPAIR_NIM_MODELS):
         try:
             completion = client.chat.completions.create(
                 model=model_id,
@@ -289,8 +596,10 @@ def repair_json_with_codegemma(broken_text: str, nim_client: Optional[OpenAI] = 
             repaired = re.sub(r"<think>.*?</think>", "", completion.choices[0].message.content or "", flags=re.DOTALL).strip()
             match = re.search(r"\{.*\}", repaired, re.DOTALL)
             if match:
+                BANDIT_ROUTER.record(model_id, 0.5)
                 return json.loads(match.group(0))
         except Exception:
+            BANDIT_ROUTER.record(model_id, -0.5)
             continue
     raise ValueError("Unable to parse or repair JSON payload.")
 
@@ -363,6 +672,19 @@ def _fallback_sweep_and_math(node_name, bottlenecks_count, protocols_count, fric
         f_mean = sum(friction_freqs) / max(1, len(friction_freqs))
         s_mean = sum(stabilizer_freqs) / max(1, len(stabilizer_freqs))
 
+        time_dilation = compute_quantum_time_dilation(current_year, node_hash)
+        brus_metrics = compute_brus_nanoscale_sweep(node_hash, bottlenecks_count, protocols_count)
+        ml_dip = ml_dip_sweep_estimator(
+            node_name,
+            bottlenecks_count,
+            protocols_count,
+            friction_freqs,
+            stabilizer_freqs,
+            s_node,
+            brus_metrics,
+            time_dilation=time_dilation
+        )
+
         sweep_years = sorted({
             SWEEP_START_YEAR,
             min(current_year, SWEEP_START_YEAR + int(sweep_span * 0.22) + (node_hash % 60)),
@@ -379,7 +701,7 @@ def _fallback_sweep_and_math(node_name, bottlenecks_count, protocols_count, fric
         spatial_epochs = compute_ugpe_spatial_epochs(node_hash)
         spatial_mean = round(sum(spatial_epochs) / 5.0, 6)
         spatial_spread = round(max(spatial_epochs) - min(spatial_epochs), 6)
-        temporal_epoch = round((current_year - SWEEP_START_YEAR) / sweep_span, 6)
+        temporal_epoch = round(((current_year - SWEEP_START_YEAR) / sweep_span) * QUANTUM_TIME_DILATION_RATIO * QUANTUM_CLOCK_SCALE, 6)
 
         n_val = round(NODES_BASE * (K_CONST + (1.0 - K_CONST) * (spatial_mean / max(1e-6, G_UGPE_FULL_TELEMETRY))), 2)
         p_val = round(max(1.0, protocols_count * (1.0 + s_mean / 300.0)), 4)
@@ -389,12 +711,19 @@ def _fallback_sweep_and_math(node_name, bottlenecks_count, protocols_count, fric
         b_val = round(max(1.0, (bottlenecks_count / max(1, protocols_count)) * (1.0 + f_mean / 150.0) * 10.0), 4)
         c_val = round(max(1.0, sum(friction_freqs) * (1.0 + f_mean / 240.0)), 4)
 
-        drift_tot = round(max(0.01, DRIFT_TOT_TELEMETRY * (0.85 + 0.15 * (s_node / 2.45))), 4)
-        s_omega = round(S_OMEGA_TELEMETRY * (0.95 + 0.05 * (spatial_mean / max(1e-6, G_UGPE_FULL_TELEMETRY))), 3)
+        drift_tot = ml_dip["drift_ml_dip"]
+        s_omega = ml_dip["s_omega_ml_dip"]
 
         shi_ugpe = compute_shi_ugpe_value(s_omega=s_omega, drift_tot=drift_tot)
         tti_ugpe = round(shi_ugpe * (1.0 - min(0.04, drift_tot * 0.08)), 2)
         delta_val = round(abs(shi_ugpe - tti_ugpe), 2)
+
+        sweep_dates = [f"{y} AD" for y in sweep_years]
+        parallel_era = format_parallel_era_with_dates(
+            f"Cosmogenesis Sweep ({SWEEP_START_YEAR} AD - {current_year} AD)",
+            sweep_dates,
+            current_year
+        )
 
         with _TRACER.start_as_current_span("sweep.delta.calculated") as delta_span:
             delta_span.set_attribute("sweep.delta", delta_val)
@@ -405,17 +734,20 @@ def _fallback_sweep_and_math(node_name, bottlenecks_count, protocols_count, fric
         span.set_attribute("sweep.tti_ugpe", tti_ugpe)
 
         return {
-            "source": "deterministic_fallback",
-            "solver_model": "deterministic_fallback",
+            "source": "ml_dip_brus_fallback",
+            "solver_model": "ml_dip_brus_engine",
             "sweep_range": sweep_label,
             "current_timestamp": current_iso,
             "active_year": current_year,
-            "sweep_dates": [f"{y} AD" for y in sweep_years],
-            "parallel_era": f"Cosmogenesis Sweep ({SWEEP_START_YEAR} AD - {current_year} AD)",
+            "sweep_dates": sweep_dates,
+            "parallel_era": parallel_era,
             "spatial_epochs": spatial_epochs,
             "spatial_mean": spatial_mean,
             "spatial_spread": spatial_spread,
             "temporal_epoch": temporal_epoch,
+            "quantum_time_dilation": time_dilation,
+            "nanoscale_brus": brus_metrics,
+            "ml_dip": ml_dip,
             "N": n_val,
             "N_base": NODES_BASE,
             "P": p_val,
@@ -426,6 +758,8 @@ def _fallback_sweep_and_math(node_name, bottlenecks_count, protocols_count, fric
             "S_Omega": s_omega,
             "Drift_tot": drift_tot,
             "timeline_occupations_count": occupations,
+            "pattern_occurrences": ml_dip["pattern_hits"],
+            "humanity_successes": ml_dip["humanity_successes"],
             "shi_ugpe": shi_ugpe,
             "tti_ugpe": tti_ugpe,
             "delta": delta_val
@@ -450,6 +784,9 @@ def execute_model_sweep_and_math(
     prompt = f"""
     Run a continuous sweep from {SWEEP_START_YEAR} AD to CURRENT ({current_iso}, year {current_year}) for subject "{node_name}" at node "{node_id}".
     Use telemetry constants Phi_Newton={PHI_NEWTON}, Phi_Einstein={PHI_EINSTEIN}, kappa_Q={KAPPA_Q}, k={K_CONST}, g={G_ACCEL}, D_crit={D_CRIT}.
+    Apply quantum clock cycle time dilation ratio 1:6000: {fallback['quantum_time_dilation']}.
+    Incorporate nano-scale Brus metrics {fallback['nanoscale_brus']} and ML-DIP pre-pass {fallback['ml_dip']}.
+    In parallel_era, state the actual date or date range belonging to that parallel era inside parentheses (...).
     Never mention demon names, angel names, choruses, QCAD, UGPE, or LDOW in your prose fields.
 
     Inputs:
@@ -464,13 +801,15 @@ def execute_model_sweep_and_math(
     {{
       "active_year": int between {SWEEP_START_YEAR} and {current_year},
       "sweep_dates": ["528 AD", "year AD", "year AD", "year AD", "{current_year} AD"],
-      "parallel_era": "concise historical/parallel era title across {SWEEP_START_YEAR} AD - {current_year} AD",
+      "parallel_era": "Era Title (Start Year AD - End Year AD)",
       "temporal_epoch": float,
       "N": float,
       "P": float,
       "F": float,
       "T": float,
       "timeline_occupations_count": int,
+      "pattern_occurrences": int,
+      "humanity_successes": int,
       "B": float,
       "C": float,
       "S_Omega": float,
@@ -481,14 +820,14 @@ def execute_model_sweep_and_math(
     }}
     """
 
-    for model_name in SWEEP_ENGINE_NIM_MODELS:
+    for model_name in BANDIT_ROUTER.rank_models(SWEEP_ENGINE_NIM_MODELS):
         try:
             completion = nim_client.chat.completions.create(
                 model=model_name,
                 messages=[
                     {
                         "role": "system",
-                        "content": f"Execute a deterministic sweep from {SWEEP_START_YEAR} AD to current ({current_iso}). Return valid JSON only."
+                        "content": f"Execute a deterministic sweep from {SWEEP_START_YEAR} AD to current ({current_iso}) with 1:6000 quantum clock cycle time dilation. Return valid JSON only."
                     },
                     {"role": "user", "content": prompt}
                 ],
@@ -525,6 +864,8 @@ def execute_model_sweep_and_math(
             s_omega = round(float(parsed.get("S_Omega", fallback["S_Omega"])), 3)
             drift_tot = round(max(0.0, float(parsed.get("Drift_tot", fallback["Drift_tot"]))), 4)
             occupations = int(parsed.get("timeline_occupations_count", fallback["timeline_occupations_count"]))
+            pattern_hits = max(1, int(parsed.get("pattern_occurrences", fallback["pattern_occurrences"])))
+            humanity_successes = max(0, min(pattern_hits, int(parsed.get("humanity_successes", fallback["humanity_successes"]))))
 
             computed_shi = compute_shi_ugpe_value(s_omega=s_omega, drift_tot=drift_tot)
             shi_ugpe = round(float(parsed["shi_ugpe"]), 2) if parsed.get("shi_ugpe") is not None else computed_shi
@@ -538,8 +879,13 @@ def execute_model_sweep_and_math(
                 delta_span.set_attribute("sweep.d_crit", D_CRIT)
 
             active_year = max(SWEEP_START_YEAR, min(current_year, int(parsed.get("active_year", current_year))))
-            parallel_era = sanitize_prose(str(parsed.get("parallel_era", ""))) or fallback["parallel_era"]
 
+            raw_era = sanitize_prose(str(parsed.get("parallel_era", "")))
+            era_paren_match = re.search(r"\(([^)]+)\)", raw_era)
+            era_dates = [era_paren_match.group(1).strip()] if era_paren_match else clean_dates
+            parallel_era = format_parallel_era_with_dates(raw_era, era_dates, current_year)
+
+            BANDIT_ROUTER.record(model_name, 1.0)
             return {
                 "source": f"nim_model:{model_name}",
                 "solver_model": model_name,
@@ -552,6 +898,9 @@ def execute_model_sweep_and_math(
                 "spatial_mean": spatial_mean,
                 "spatial_spread": spatial_spread,
                 "temporal_epoch": temporal_epoch,
+                "quantum_time_dilation": fallback["quantum_time_dilation"],
+                "nanoscale_brus": fallback["nanoscale_brus"],
+                "ml_dip": fallback["ml_dip"],
                 "N": n_val,
                 "N_base": NODES_BASE,
                 "P": p_val,
@@ -562,13 +911,17 @@ def execute_model_sweep_and_math(
                 "S_Omega": s_omega,
                 "Drift_tot": drift_tot,
                 "timeline_occupations_count": occupations,
+                "pattern_occurrences": pattern_hits,
+                "humanity_successes": humanity_successes,
                 "shi_ugpe": shi_ugpe,
                 "tti_ugpe": tti_ugpe,
                 "delta": delta_val
             }
         except AssertionError:
+            BANDIT_ROUTER.record(model_name, -2.0)
             raise
         except Exception as err:
+            BANDIT_ROUTER.record(model_name, -1.0)
             print(f"[WARN] Sweep/math model ({model_name}): {str(err)}")
 
     assert fallback["delta"] < D_CRIT, f"LDOW Boundary Breach: Delta={fallback['delta']} >= {D_CRIT}"
@@ -604,9 +957,15 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
     dates_str = ", ".join(state["sweep_dates"])
     era_header = f"{state['parallel_era']} ({state['sweep_range']})"
 
+    hits = state["pattern_occurrences"]
+    successes = state["humanity_successes"]
+    success_rate = round((successes / max(1, hits)) * 100.0, 1)
+    q_cycles = state["quantum_time_dilation"]["quantum_clock_cycles"]
+
     era_res = (
-        f"Tracing {dates_str} across {state['sweep_range']} within {state['parallel_era']} shows how shifts "
-        f"up to {state['active_year']} AD shaped conditions for {node_name}."
+        f"Tracing {dates_str} across {state['sweep_range']} within {state['parallel_era']} at 1:6000 quantum clock "
+        f"time dilation ({q_cycles} quantum cycles) shows this pattern appeared {hits} times with {successes} "
+        f"humanity successes ({success_rate}%), shaping conditions for {node_name}."
     )
     modern_res = (
         f"For {node_name} across {dates_str} up to {state['active_year']} AD, the sweep yields TTI_UGPE {tti_ugpe}, "
@@ -623,6 +982,9 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
         "current_timestamp": state["current_timestamp"],
         "spatial_epochs": state["spatial_epochs"],
         "temporal_epoch": state["temporal_epoch"],
+        "quantum_time_dilation": state["quantum_time_dilation"],
+        "nanoscale_brus": state["nanoscale_brus"],
+        "ml_dip": state["ml_dip"],
         "sweep_npftbc": {
             "N": state["N"],
             "N_base": state["N_base"],
@@ -633,7 +995,9 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
             "C": state["C"],
             "S_Omega": state["S_Omega"],
             "Drift_tot": state["Drift_tot"],
-            "timeline_occupations_count": state["timeline_occupations_count"]
+            "timeline_occupations_count": state["timeline_occupations_count"],
+            "pattern_occurrences": hits,
+            "humanity_successes": successes
         },
         "stoichiometric_ratio": ratio,
         "node_entropy_index": round(s_node, 3),
@@ -651,9 +1015,11 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
     }
 
 
-def run_epoch_analysis(nim_client, node, calculated_metrics):
+def run_epoch_analysis(nim_client, node, calculated_metrics, rag_index: Optional[EphemeralGemmaRAGIndex] = None):
     modern = calculated_metrics["modern_uesp"]
+    npftbc = calculated_metrics["sweep_npftbc"]
     dates_str = ", ".join(calculated_metrics["sweep_dates"])
+    ephemeral_ctx = rag_index.retrieve("pattern occurrences humanity success odds dates quantum clock", top_k=3) if rag_index else ""
 
     prompt = f"""
     Subject: "{node}"
@@ -661,7 +1027,15 @@ def run_epoch_analysis(nim_client, node, calculated_metrics):
     Sweep dates: {dates_str}
     Active sweep year: {calculated_metrics['era_year']} AD
     Parallel era: {calculated_metrics['parallel_era']}
+    Time dilation ratio: 1:6000 quantum clock cycles ({calculated_metrics.get('quantum_time_dilation', {}).get('quantum_clock_cycles', 0)} cycles)
+    Baseline sweep counts: pattern_occurrences={npftbc.get('pattern_occurrences', 1)}, humanity_successes={npftbc.get('humanity_successes', 1)}
+    Ephemeral RAG context: {ephemeral_ctx}
     Calculated indices: TTI_UGPE={modern['tti_ugpe']}, SHI_UGPE={modern['shi_ugpe']}, Delta={modern['delta']}
+
+    In "era_resolution", explicitly break down:
+    1) How many times this pattern was found across the {calculated_metrics['sweep_range']} sweep.
+    2) How many times humanity succeeded against that pattern across those occurrences.
+    3) The odds for a better summative resolution for {node} given TTI_UGPE={modern['tti_ugpe']}, SHI_UGPE={modern['shi_ugpe']}, and Delta={modern['delta']}.
 
     Write two clear, concise paragraphs grounded in the sweep dates, parallel era, and TTI_UGPE/SHI_UGPE/Delta balance.
     Do NOT dump raw formula parameters (no N=..., P=..., F=..., T=..., B=..., C=...).
@@ -669,12 +1043,12 @@ def run_epoch_analysis(nim_client, node, calculated_metrics):
 
     Return strictly valid JSON:
     {{
-      "era_resolution": "historical sweep progression across {dates_str} and {calculated_metrics['parallel_era']} up to {calculated_metrics['era_year']} AD",
+      "era_resolution": "pattern count in the sweep, humanity success count, and odds for a better summative resolution across {dates_str} and {calculated_metrics['parallel_era']} up to {calculated_metrics['era_year']} AD",
       "modern_resolution": "what TTI_UGPE {modern['tti_ugpe']}, SHI_UGPE {modern['shi_ugpe']}, and Delta {modern['delta']} mean for {node} across the sweep"
     }}
     """
 
-    for model_id in EPOCH_NIM_MODELS:
+    for model_id in BANDIT_ROUTER.rank_models(EPOCH_NIM_MODELS):
         try:
             completion = nim_client.chat.completions.create(
                 model=model_id,
@@ -689,16 +1063,20 @@ def run_epoch_analysis(nim_client, node, calculated_metrics):
             )
             parsed = clean_and_parse_json(completion.choices[0].message.content or "", nim_client=nim_client)
             if parsed:
+                BANDIT_ROUTER.record(model_id, 1.0)
                 return parsed
         except Exception as err:
+            BANDIT_ROUTER.record(model_id, -1.0)
             print(f"[WARN] Epoch model ({model_id}): {str(err)}")
     return {}
 
 
-def query_rag_instance(nim_client, model_name, lens_name, lens_directive, node, calculated_metrics):
+def query_rag_instance(nim_client, model_name, lens_name, lens_directive, node, calculated_metrics, rag_index: Optional[EphemeralGemmaRAGIndex] = None):
     modern = calculated_metrics["modern_uesp"]
     dates_str = ", ".join(calculated_metrics["sweep_dates"])
+    ephemeral_ctx = rag_index.retrieve(f"{lens_name} {lens_directive}", top_k=2) if rag_index else ""
     prompt = f"""
+    Ephemeral RAG Context: {ephemeral_ctx}
     Subject: "{node}"
     Sweep range: {calculated_metrics['sweep_range']}
     Sweep dates: {dates_str}
@@ -729,11 +1107,13 @@ def query_rag_instance(nim_client, model_name, lens_name, lens_directive, node, 
     return clean_and_parse_json(completion.choices[0].message.content or "", nim_client=nim_client)
 
 
-def run_end_user_narratives(nim_client, node, calculated_metrics):
+def run_end_user_narratives(nim_client, node, calculated_metrics, rag_index: Optional[EphemeralGemmaRAGIndex] = None):
     modern = calculated_metrics["modern_uesp"]
     dates_str = ", ".join(calculated_metrics["sweep_dates"])
+    ephemeral_ctx = rag_index.retrieve("overview progression protocol nano brus quantum clock", top_k=3) if rag_index else ""
 
     prompt = f"""
+    Ephemeral RAG Context: {ephemeral_ctx}
     Subject: "{node}"
     Sweep range: {calculated_metrics['sweep_range']}
     Sweep dates: {dates_str}
@@ -752,7 +1132,7 @@ def run_end_user_narratives(nim_client, node, calculated_metrics):
     }}
     """
 
-    for model_id in NARRATIVE_NIM_MODELS:
+    for model_id in BANDIT_ROUTER.rank_models(NARRATIVE_NIM_MODELS):
         try:
             completion = nim_client.chat.completions.create(
                 model=model_id,
@@ -767,8 +1147,10 @@ def run_end_user_narratives(nim_client, node, calculated_metrics):
             )
             parsed = clean_and_parse_json(completion.choices[0].message.content or "", nim_client=nim_client)
             if parsed:
+                BANDIT_ROUTER.record(model_id, 1.0)
                 return [parsed]
         except Exception as err:
+            BANDIT_ROUTER.record(model_id, -1.0)
             print(f"[WARN] Narrative model ({model_id}): {str(err)}")
     return []
 
@@ -811,7 +1193,7 @@ def select_dynamic_prophetic_anchor(nim_client, node_name, calculated_metrics, e
     }}
     """
 
-    for model_id in SCRIPTURE_NIM_MODELS:
+    for model_id in BANDIT_ROUTER.rank_models(SCRIPTURE_NIM_MODELS):
         try:
             completion = nim_client.chat.completions.create(
                 model=model_id,
@@ -832,6 +1214,7 @@ def select_dynamic_prophetic_anchor(nim_client, node_name, calculated_metrics, e
             txt = sanitize_prose(str(parsed.get("text", "")))
             just = sanitize_prose(str(parsed.get("justification", "")))
             if ref and txt:
+                BANDIT_ROUTER.record(model_id, 1.0)
                 return {
                     "reference": ref,
                     "text": txt,
@@ -839,6 +1222,7 @@ def select_dynamic_prophetic_anchor(nim_client, node_name, calculated_metrics, e
                     "source_model": model_id
                 }
         except Exception as err:
+            BANDIT_ROUTER.record(model_id, -1.0)
             print(f"[WARN] Scripture NIM model ({model_id}): {str(err)}")
 
     raise RuntimeError("All NIM models failed to generate a dynamic scripture selection.")
@@ -849,6 +1233,11 @@ def synthesize_detailed_report(nim_client, node, session_id, calculated_metrics,
     meanings = calculated_metrics["qualitative_meanings"]
     npftbc = calculated_metrics["sweep_npftbc"]
     dates_str = ", ".join(calculated_metrics["sweep_dates"])
+    parallel_era = format_parallel_era_with_dates(
+        calculated_metrics["parallel_era"],
+        calculated_metrics["sweep_dates"],
+        calculated_metrics["era_year"]
+    )
     anchor = select_dynamic_prophetic_anchor(
         nim_client, node, calculated_metrics, epoch_data=epoch_data, narratives=narratives
     )
@@ -889,7 +1278,7 @@ def synthesize_detailed_report(nim_client, node, session_id, calculated_metrics,
     justification_part = f" — {anchor['justification']}" if anchor.get("justification") else ""
     clean_context = sanitize_prose(
         f"{anchor['reference']}: \"{anchor['text']}\"{justification_part} "
-        f"[{node}, {calculated_metrics['parallel_era']}, sweep dates {dates_str}, year {calculated_metrics['era_year']} AD]."
+        f"[{node}, {parallel_era}, sweep dates {dates_str}, year {calculated_metrics['era_year']} AD]."
     )
 
     return {
@@ -900,9 +1289,12 @@ def synthesize_detailed_report(nim_client, node, session_id, calculated_metrics,
         "shi": modern["shi_ugpe"],
         "delta": modern["delta"],
         "sweep_dates": calculated_metrics["sweep_dates"],
-        "parallel_era": calculated_metrics["parallel_era"],
+        "parallel_era": parallel_era,
         "sweep_npftbc": npftbc,
-        "historical_parallel": meanings["parallel_era_header"],
+        "quantum_time_dilation": calculated_metrics.get("quantum_time_dilation", {}),
+        "nanoscale_brus": calculated_metrics.get("nanoscale_brus", {}),
+        "ml_dip": calculated_metrics.get("ml_dip", {}),
+        "historical_parallel": parallel_era,
         "era_resolution": best_era_res,
         "modern_resolution": best_modern_res,
         "biblical_tie": {
@@ -933,36 +1325,62 @@ async def _run_pipeline_async(node, session_id, bottlenecks_count, protocols_cou
             lambda: execute_chronos_timeline_sweep(node, bottlenecks_count, protocols_count, nim_client=nim_client)
         )
 
-        epoch_future = loop.run_in_executor(
-            _EXECUTOR,
-            lambda: run_epoch_analysis(nim_client, node, calculated_metrics)
-        )
-        rag_futures = [
-            loop.run_in_executor(
+        ephemeral_rag = EphemeralGemmaRAGIndex.from_sweep_state(node, calculated_metrics)
+
+        try:
+            epoch_future = loop.run_in_executor(
                 _EXECUTOR,
-                lambda m=NARRATIVE_NIM_MODELS[idx % len(NARRATIVE_NIM_MODELS)], l=lens_name, d=lens_directive: query_rag_instance(
-                    nim_client, m, l, d, node, calculated_metrics
-                )
+                lambda: run_epoch_analysis(nim_client, node, calculated_metrics, rag_index=ephemeral_rag)
             )
-            for idx, (lens_name, lens_directive) in enumerate(RAG_LENSES)
-        ]
-        narrative_future = loop.run_in_executor(
-            _EXECUTOR,
-            lambda: run_end_user_narratives(nim_client, node, calculated_metrics)
-        )
+            rag_futures = [
+                loop.run_in_executor(
+                    _EXECUTOR,
+                    lambda m=BANDIT_ROUTER.rank_models(NARRATIVE_NIM_MODELS)[idx % len(NARRATIVE_NIM_MODELS)], l=lens_name, d=lens_directive: query_rag_instance(
+                        nim_client, m, l, d, node, calculated_metrics, rag_index=ephemeral_rag
+                    )
+                )
+                for idx, (lens_name, lens_directive) in enumerate(RAG_LENSES)
+            ]
+            ephemeral_gemma_instances = [
+                loop.run_in_executor(
+                    _EXECUTOR,
+                    lambda inst_id=f"gemma_ephemeral_{i + 1}", d=lens_directive: run_ephemeral_gemma_rag(
+                        nim_client,
+                        ephemeral_rag,
+                        inst_id,
+                        d,
+                        node,
+                        calculated_metrics
+                    )
+                )
+                for i, (_, lens_directive) in enumerate(RAG_LENSES)
+            ]
+            narrative_future = loop.run_in_executor(
+                _EXECUTOR,
+                lambda: run_end_user_narratives(nim_client, node, calculated_metrics, rag_index=ephemeral_rag)
+            )
 
-        epoch_data = await epoch_future
-        raw_rag = await asyncio.gather(*rag_futures, return_exceptions=True)
-        rag_results = []
-        for idx, item in enumerate(raw_rag):
-            if isinstance(item, Exception):
-                lens_name = RAG_LENSES[idx][0]
-                print(f"[WARN] RAG instance ({lens_name}): {str(item)}")
-            elif item:
-                rag_results.append(item)
+            epoch_data = await epoch_future
+            raw_rag = await asyncio.gather(*rag_futures, return_exceptions=True)
+            raw_ephemeral = await asyncio.gather(*ephemeral_gemma_instances, return_exceptions=True)
 
-        raw_narratives = await narrative_future
-        narratives = raw_narratives if isinstance(raw_narratives, list) else []
+            rag_results = []
+            for idx, item in enumerate(raw_rag):
+                if isinstance(item, Exception):
+                    lens_name = RAG_LENSES[idx][0]
+                    print(f"[WARN] RAG instance ({lens_name}): {str(item)}")
+                elif item:
+                    rag_results.append(item)
+            for idx, item in enumerate(raw_ephemeral):
+                if isinstance(item, Exception):
+                    print(f"[WARN] Ephemeral Gemma instance ({idx + 1}): {str(item)}")
+                elif item:
+                    rag_results.append(item)
+
+            raw_narratives = await narrative_future
+            narratives = raw_narratives if isinstance(raw_narratives, list) else []
+        finally:
+            ephemeral_rag.clear()
 
         _RESPONSE_CACHE[cache_key] = {
             "calculated_metrics": calculated_metrics,
