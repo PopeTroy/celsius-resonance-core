@@ -7,6 +7,10 @@ import datetime
 import hashlib
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from typing import List, Optional, Dict, Any
+
+import requests
+from pydantic import BaseModel, Field
 from openai import OpenAI
 
 # Safe NumPy import with pure Python fallback
@@ -16,8 +20,40 @@ try:
 except ImportError:
     HAS_NUMPY = False
 
-NODES_BASE = 144_000
+# Safe OpenTelemetry import with no-op fallback
+try:
+    from opentelemetry import trace
+    _TRACER = trace.get_tracer("sweep.resonance.engine")
+except ImportError:
+    class _NoOpSpan:
+        def __enter__(self):
+            return self
+        def __exit__(self, exc_type, exc_val, exc_tb):
+            return False
+        def set_attribute(self, key, value):
+            pass
+
+    class _NoOpTracer:
+        def start_as_current_span(self, name):
+            return _NoOpSpan()
+
+    _TRACER = _NoOpTracer()
+
+NODES_BASE = 144_000.0
 SWEEP_START_YEAR = 528
+
+# UGPE & LDOW Telemetry Constants
+PHI_NEWTON = 0.8635
+PHI_EINSTEIN = 0.999
+KAPPA_Q = 0.1312
+G_UGPE_FULL_TELEMETRY = 2.6556
+S_OMEGA_TELEMETRY = 103911.768
+DRIFT_TOT_TELEMETRY = 0.307
+
+# Cosmogenesis & LDOW Guardrail Constants
+K_CONST = 0.666
+G_ACCEL = 9.80665
+D_CRIT = 6.66
 
 
 def get_current_sweep_context():
@@ -41,49 +77,147 @@ STABILIZING_PROFILES = [
 ]
 
 # =====================================================================
-# 2. NIM MODEL POOLS
+# 2. NIM MODEL POOLS (GEMMA 2 & CODEGEMMA PRIMARY)
 # =====================================================================
 SWEEP_ENGINE_NIM_MODELS = [
-    "nvidia/nemotron-3.5-lightning-30b-a3b",
-    "nvidia/nemotron-3.5-bolt-e4b",
-    "minimaxai/minimax-m3.1-flash",
-    "qwen/qwen4-35b-a3b",
-    "nvidia/nemotron-3-super-120b-a12b",
-    "meta/llama-3.3-70b-instruct"
-]
-
-EPOCH_NIM_MODELS = [
+    "nvidia/gemma-2-27b-instruct",
     "nvidia/nemotron-3.5-lightning-30b-a3b",
     "minimaxai/minimax-m3.1-flash",
     "qwen/qwen4-35b-a3b",
     "nvidia/nemotron-3-super-120b-a12b"
 ]
 
+EPOCH_NIM_MODELS = [
+    "nvidia/gemma-2-27b-instruct",
+    "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "minimaxai/minimax-m3.1-flash",
+    "qwen/qwen4-35b-a3b"
+]
+
 NARRATIVE_NIM_MODELS = [
+    "nvidia/gemma-2-9b-instruct",
     "nvidia/nemotron-3.5-lightning-30b-a3b",
     "minimaxai/minimax-m3.1-flash",
     "qwen/qwen4-35b-a3b",
-    "qwen/qwen2.5-coder-32b-instruct",
-    "meta/llama-3.3-70b-instruct",
     "mistralai/mixtral-8x22b-instruct-v0.1"
 ]
 
 SCRIPTURE_NIM_MODELS = [
+    "nvidia/gemma-2-9b-instruct",
     "nvidia/nemotron-3.5-lightning-30b-a3b",
     "qwen/qwen4-35b-a3b",
     "minimaxai/minimax-m3.1-flash",
-    "nvidia/nemotron-3-super-120b-a12b",
-    "meta/llama-3.3-70b-instruct"
+    "nvidia/nemotron-3-super-120b-a12b"
 ]
+
+JSON_REPAIR_NIM_MODELS = [
+    "nvidia/codegemma-7b",
+    "nvidia/gemma-2-9b-instruct"
+]
+
+DOWNLOADABLE_NIM_MANIFEST = {
+    "registry": "nvcr.io/nim",
+    "models": [
+        {"role": "sweep_and_epoch_primary", "image": "nvcr.io/nim/google/gemma-2-27b-instruct:latest", "model_id": "nvidia/gemma-2-27b-instruct"},
+        {"role": "narrative_and_scripture_primary", "image": "nvcr.io/nim/google/gemma-2-9b-instruct:latest", "model_id": "nvidia/gemma-2-9b-instruct"},
+        {"role": "json_repair_agent", "image": "nvcr.io/nim/google/codegemma-7b:latest", "model_id": "nvidia/codegemma-7b"},
+        {"role": "secondary_reasoning", "image": "nvcr.io/nim/nvidia/nemotron-3.5-lightning-30b-a3b:latest", "model_id": "nvidia/nemotron-3.5-lightning-30b-a3b"}
+    ]
+}
 
 RAG_LENSES = [
     ("sweep_dates_rag", "Trace concrete dates and turning points along the 528 AD to current sweep for the subject and explain what each date shift means."),
     ("parallel_era_rag", "Identify the parallel era and historical progression from 528 AD to current and connect it to the subject's current state."),
-    ("execution_steps_rag", "Provide concrete, actionable steps for the subject based on the 528 AD to current sweep and calculated TTI, SHI, and Delta.")
+    ("execution_steps_rag", "Provide concrete, actionable steps for the subject based on the 528 AD to current sweep and calculated TTI_UGPE, SHI_UGPE, and Delta.")
 ]
 
 _RESPONSE_CACHE = {}
 _EXECUTOR = ThreadPoolExecutor(max_workers=8)
+
+
+def write_nim_manifest(output_path: str = "data/models_manifest.json") -> str:
+    os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
+    with open(output_path, "w", encoding="utf-8") as f:
+        json.dump(DOWNLOADABLE_NIM_MANIFEST, f, indent=2)
+    return output_path
+
+
+# =====================================================================
+# 3. WORDPRESS ADAPTER MODULE (PYDANTIC SCHEMA + APPLICATION PASSWORDS)
+# =====================================================================
+class WPPostSchema(BaseModel):
+    title: str = Field(..., min_length=1, max_length=300)
+    content: str = Field(..., min_length=1)
+    status: str = Field(default="draft", pattern="^(publish|draft|pending|private|future)$")
+    slug: Optional[str] = None
+    excerpt: Optional[str] = None
+    categories: List[int] = Field(default_factory=list)
+    tags: List[int] = Field(default_factory=list)
+    meta: Dict[str, Any] = Field(default_factory=dict)
+
+
+class WordPressPublisher:
+    def __init__(
+        self,
+        base_url: Optional[str] = None,
+        username: Optional[str] = None,
+        app_password: Optional[str] = None,
+        timeout: float = 20.0
+    ):
+        self.base_url = (base_url or os.environ.get("WP_BASE_URL", "")).rstrip("/")
+        self.username = username or os.environ.get("WP_USERNAME", "")
+        self.app_password = app_password or os.environ.get("WP_APP_PASSWORD", "")
+        self.timeout = timeout
+
+    def publish_post(self, payload: WPPostSchema) -> Dict[str, Any]:
+        validated = WPPostSchema.model_validate(payload)
+        if not self.base_url or not self.username or not self.app_password:
+            raise ValueError("Missing WP_BASE_URL, WP_USERNAME, or WP_APP_PASSWORD.")
+
+        endpoint = f"{self.base_url}/wp-json/wp/v2/posts"
+        response = requests.post(
+            endpoint,
+            auth=(self.username, self.app_password),
+            json=validated.model_dump(exclude_none=True),
+            timeout=self.timeout
+        )
+        response.raise_for_status()
+        return response.json()
+
+
+def build_wp_post_from_audit(audit_data: Dict[str, Any], status: str = "draft") -> WPPostSchema:
+    node = audit_data.get("node", "Target Node")
+    parallel_era = audit_data.get("parallel_era", "")
+    dates_str = ", ".join(audit_data.get("sweep_dates", []))
+    shi_ugpe = audit_data.get("shi_ugpe", audit_data.get("shi"))
+    tti_ugpe = audit_data.get("tti_ugpe", audit_data.get("tti"))
+    delta = audit_data.get("delta")
+    verse = (audit_data.get("biblical_tie") or {}).get("verse", "")
+    verse_ctx = (audit_data.get("biblical_tie") or {}).get("context", "")
+
+    html_content = (
+        f"<p><strong>Parallel Era:</strong> {parallel_era} ({dates_str})</p>"
+        f"<p><strong>SHI_UGPE:</strong> {shi_ugpe} | <strong>TTI_UGPE:</strong> {tti_ugpe} | <strong>Delta:</strong> {delta}</p>"
+        f"<h3>Sweep &amp; Era Reasoning</h3>"
+        f"<p>{audit_data.get('era_resolution', '')}</p>"
+        f"<p>{audit_data.get('modern_resolution', '')}</p>"
+        f"<h3>Scripture Selection ({verse})</h3>"
+        f"<p>{verse_ctx}</p>"
+        f"<h3>Action Protocol</h3>"
+        f"<p>{audit_data.get('protocol', '')}</p>"
+    )
+
+    return WPPostSchema(
+        title=f"{node} — Sweep Diagnostic ({audit_data.get('era_year', '')} AD)",
+        content=html_content,
+        status=status,
+        meta={
+            "shi_ugpe": shi_ugpe,
+            "tti_ugpe": tti_ugpe,
+            "delta": delta,
+            "sweep_dates": dates_str
+        }
+    )
 
 
 def get_nim_client():
@@ -111,7 +245,30 @@ def resolve_geo_node():
     return node_id
 
 
-def clean_and_parse_json(raw_text):
+def repair_json_with_codegemma(broken_text: str, nim_client: Optional[OpenAI] = None) -> Dict[str, Any]:
+    client = nim_client or get_nim_client()
+    for model_id in JSON_REPAIR_NIM_MODELS:
+        try:
+            completion = client.chat.completions.create(
+                model=model_id,
+                messages=[
+                    {"role": "system", "content": "Repair malformed JSON syntax and return strictly valid JSON only."},
+                    {"role": "user", "content": broken_text[:4000]}
+                ],
+                temperature=0.0,
+                top_p=0.01,
+                max_tokens=1000
+            )
+            repaired = re.sub(r"<think>.*?</think>", "", completion.choices[0].message.content or "", flags=re.DOTALL).strip()
+            match = re.search(r"\{.*\}", repaired, re.DOTALL)
+            if match:
+                return json.loads(match.group(0))
+        except Exception:
+            continue
+    raise ValueError("Unable to parse or repair JSON payload.")
+
+
+def clean_and_parse_json(raw_text, nim_client: Optional[OpenAI] = None):
     if not raw_text:
         raise ValueError("Empty response text.")
     text = re.sub(r"<think>.*?</think>", "", raw_text.strip(), flags=re.DOTALL)
@@ -121,20 +278,19 @@ def clean_and_parse_json(raw_text):
     else:
         bracket_match = re.search(r"\{.*\}", text, re.DOTALL)
         if not bracket_match:
-            raise ValueError("No valid JSON structure found.")
+            return repair_json_with_codegemma(text, nim_client=nim_client)
         json_str = bracket_match.group(0)
     try:
         return json.loads(json_str)
     except json.JSONDecodeError:
         cleaned = re.sub(r",\s*([\]}])", r"\1", json_str)
-        return json.loads(cleaned)
+        try:
+            return json.loads(cleaned)
+        except json.JSONDecodeError:
+            return repair_json_with_codegemma(cleaned, nim_client=nim_client)
 
 
 def sanitize_prose(text):
-    """
-    Cleans internal labels and removes raw variable-dump clutter (like N=..., P=..., F=..., T=..., B=..., C=...)
-    while keeping dates, years, parallel era names, and clear reasoning intact.
-    """
     if not isinstance(text, str) or not text.strip():
         return ""
     cleaned = re.sub(
@@ -154,72 +310,99 @@ def sanitize_prose(text):
     return cleaned
 
 
+def compute_ugpe_spatial_epochs(node_hash: int) -> List[float]:
+    epochs = []
+    for k in range(1, 6):
+        tau_k = ((node_hash >> (k * 13)) & 0xFFFF) / 65535.0
+        angle = G_ACCEL * k * tau_k
+        val_k = k * (
+            (PHI_NEWTON * math.sin(angle)) + (KAPPA_Q * PHI_EINSTEIN * math.cos(angle))
+        )
+        epochs.append(round(val_k, 6))
+    return epochs
+
+
+def compute_shi_ugpe_value(s_omega: float = S_OMEGA_TELEMETRY, drift_tot: float = DRIFT_TOT_TELEMETRY) -> float:
+    shi_norm = (s_omega / NODES_BASE) * (PHI_EINSTEIN / PHI_NEWTON) * (1.0 / (1.0 + drift_tot))
+    return round(shi_norm * 100.0, 2)
+
+
 def _fallback_sweep_and_math(node_name, bottlenecks_count, protocols_count, friction_freqs, stabilizer_freqs, s_node):
-    current_year, current_iso, sweep_label = get_current_sweep_context()
-    sweep_span = max(1, current_year - SWEEP_START_YEAR)
-    node_hash = int(hashlib.sha256(node_name.encode("utf-8")).hexdigest(), 16)
+    with _TRACER.start_as_current_span("sweep.fallback.triggered") as span:
+        current_year, current_iso, sweep_label = get_current_sweep_context()
+        sweep_span = max(1, current_year - SWEEP_START_YEAR)
+        node_hash = int(hashlib.sha256(node_name.encode("utf-8")).hexdigest(), 16)
 
-    f_mean = sum(friction_freqs) / max(1, len(friction_freqs))
-    s_mean = sum(stabilizer_freqs) / max(1, len(stabilizer_freqs))
+        f_mean = sum(friction_freqs) / max(1, len(friction_freqs))
+        s_mean = sum(stabilizer_freqs) / max(1, len(stabilizer_freqs))
 
-    sweep_years = sorted({
-        SWEEP_START_YEAR,
-        min(current_year, SWEEP_START_YEAR + int(sweep_span * 0.22) + (node_hash % 60)),
-        min(current_year, SWEEP_START_YEAR + int(sweep_span * 0.54) + ((node_hash >> 8) % 70)),
-        min(current_year, SWEEP_START_YEAR + int(sweep_span * 0.81) + ((node_hash >> 16) % 45)),
-        current_year
-    })
-    while len(sweep_years) < 5:
-        candidate = SWEEP_START_YEAR + ((node_hash + len(sweep_years) * 197) % max(1, current_year - SWEEP_START_YEAR + 1))
-        if candidate not in sweep_years:
-            sweep_years.append(candidate)
-            sweep_years.sort()
+        sweep_years = sorted({
+            SWEEP_START_YEAR,
+            min(current_year, SWEEP_START_YEAR + int(sweep_span * 0.22) + (node_hash % 60)),
+            min(current_year, SWEEP_START_YEAR + int(sweep_span * 0.54) + ((node_hash >> 8) % 70)),
+            min(current_year, SWEEP_START_YEAR + int(sweep_span * 0.81) + ((node_hash >> 16) % 45)),
+            current_year
+        })
+        while len(sweep_years) < 5:
+            candidate = SWEEP_START_YEAR + ((node_hash + len(sweep_years) * 197) % max(1, current_year - SWEEP_START_YEAR + 1))
+            if candidate not in sweep_years:
+                sweep_years.append(candidate)
+                sweep_years.sort()
 
-    spatial_epochs = [
-        round(0.25 + (0.65 * math.sin((k * 1.17) + (((node_hash >> (k * 13)) & 0xFFFF) / 65535.0) * math.pi + s_node * 0.4) ** 2), 4)
-        for k in range(1, 6)
-    ]
-    spatial_mean = round(sum(spatial_epochs) / 5.0, 4)
-    spatial_spread = round(max(spatial_epochs) - min(spatial_epochs), 4)
-    temporal_epoch = round(min(0.99, max(0.10, (current_year - SWEEP_START_YEAR) / sweep_span)), 4)
+        spatial_epochs = compute_ugpe_spatial_epochs(node_hash)
+        spatial_mean = round(sum(spatial_epochs) / 5.0, 6)
+        spatial_spread = round(max(spatial_epochs) - min(spatial_epochs), 6)
+        temporal_epoch = round((current_year - SWEEP_START_YEAR) / sweep_span, 6)
 
-    n_val = round(NODES_BASE * (0.75 + 0.25 * spatial_mean), 2)
-    p_val = round(max(1.0, protocols_count * (1.0 + s_mean / 300.0)), 4)
-    f_val = round(max(1.0, sum(stabilizer_freqs)), 4)
-    occupations = max(1, bottlenecks_count + ((node_hash >> 21) % 5))
-    t_val = round(max(1.0, occupations * (1.0 + temporal_epoch + spatial_spread)), 4)
-    b_val = round(max(1.0, (bottlenecks_count / max(1, protocols_count)) * (1.0 + f_mean / 150.0) * 10.0), 4)
-    c_val = round(max(1.0, sum(friction_freqs) * (1.0 + f_mean / 240.0)), 4)
+        n_val = round(NODES_BASE * (K_CONST + (1.0 - K_CONST) * (spatial_mean / max(1e-6, G_UGPE_FULL_TELEMETRY))), 2)
+        p_val = round(max(1.0, protocols_count * (1.0 + s_mean / 300.0)), 4)
+        f_val = round(max(1.0, sum(stabilizer_freqs)), 4)
+        occupations = max(1, bottlenecks_count + ((node_hash >> 21) % 5))
+        t_val = round(max(1.0, occupations * (1.0 + temporal_epoch + abs(spatial_spread))), 4)
+        b_val = round(max(1.0, (bottlenecks_count / max(1, protocols_count)) * (1.0 + f_mean / 150.0) * 10.0), 4)
+        c_val = round(max(1.0, sum(friction_freqs) * (1.0 + f_mean / 240.0)), 4)
 
-    n_norm = n_val / float(NODES_BASE)
-    shi_val = round(((n_norm * p_val) / (b_val * c_val)) * (f_val / t_val) * 100.0, 2)
-    tti_val = round(((spatial_mean * p_val + temporal_epoch * f_val) / max(0.01, (b_val + c_val) * (1.0 + spatial_spread))) * 100.0, 2)
-    delta_val = round(abs(shi_val - tti_val), 2)
+        drift_tot = round(max(0.01, DRIFT_TOT_TELEMETRY * (0.85 + 0.15 * (s_node / 2.45))), 4)
+        s_omega = round(S_OMEGA_TELEMETRY * (0.95 + 0.05 * (spatial_mean / max(1e-6, G_UGPE_FULL_TELEMETRY))), 3)
 
-    return {
-        "source": "deterministic_fallback",
-        "solver_model": "deterministic_fallback",
-        "sweep_range": sweep_label,
-        "current_timestamp": current_iso,
-        "active_year": current_year,
-        "sweep_dates": [f"{y} AD" for y in sweep_years],
-        "parallel_era": f"Historical Transition ({SWEEP_START_YEAR} AD - {current_year} AD)",
-        "spatial_epochs": spatial_epochs,
-        "spatial_mean": spatial_mean,
-        "spatial_spread": spatial_spread,
-        "temporal_epoch": temporal_epoch,
-        "N": n_val,
-        "N_base": NODES_BASE,
-        "P": p_val,
-        "F": f_val,
-        "T": t_val,
-        "B": b_val,
-        "C": c_val,
-        "timeline_occupations_count": occupations,
-        "shi": shi_val,
-        "tti": tti_val,
-        "delta": delta_val
-    }
+        shi_ugpe = compute_shi_ugpe_value(s_omega=s_omega, drift_tot=drift_tot)
+        tti_ugpe = round(shi_ugpe * (1.0 - min(0.04, drift_tot * 0.08)), 2)
+        delta_val = round(abs(shi_ugpe - tti_ugpe), 2)
+
+        with _TRACER.start_as_current_span("sweep.delta.calculated") as delta_span:
+            delta_span.set_attribute("sweep.delta", delta_val)
+            delta_span.set_attribute("sweep.d_crit", D_CRIT)
+
+        span.set_attribute("sweep.node", node_name)
+        span.set_attribute("sweep.shi_ugpe", shi_ugpe)
+        span.set_attribute("sweep.tti_ugpe", tti_ugpe)
+
+        return {
+            "source": "deterministic_fallback",
+            "solver_model": "deterministic_fallback",
+            "sweep_range": sweep_label,
+            "current_timestamp": current_iso,
+            "active_year": current_year,
+            "sweep_dates": [f"{y} AD" for y in sweep_years],
+            "parallel_era": f"Cosmogenesis Sweep ({SWEEP_START_YEAR} AD - {current_year} AD)",
+            "spatial_epochs": spatial_epochs,
+            "spatial_mean": spatial_mean,
+            "spatial_spread": spatial_spread,
+            "temporal_epoch": temporal_epoch,
+            "N": n_val,
+            "N_base": NODES_BASE,
+            "P": p_val,
+            "F": f_val,
+            "T": t_val,
+            "B": b_val,
+            "C": c_val,
+            "S_Omega": s_omega,
+            "Drift_tot": drift_tot,
+            "timeline_occupations_count": occupations,
+            "shi_ugpe": shi_ugpe,
+            "tti_ugpe": tti_ugpe,
+            "delta": delta_val
+        }
 
 
 def execute_model_sweep_and_math(
@@ -232,10 +415,6 @@ def execute_model_sweep_and_math(
     s_node,
     node_id="GAUTENG_PRIMARY_NODE"
 ):
-    """
-    Runs a dynamic sweep from 528 AD to current, letting NIM models calculate and
-    inject all values including TTI, SHI, Delta, sweep dates, and parallel era.
-    """
     current_year, current_iso, sweep_label = get_current_sweep_context()
     fallback = _fallback_sweep_and_math(
         node_name, bottlenecks_count, protocols_count, friction_freqs, stabilizer_freqs, s_node
@@ -243,8 +422,8 @@ def execute_model_sweep_and_math(
 
     prompt = f"""
     Run a continuous sweep from {SWEEP_START_YEAR} AD to CURRENT ({current_iso}, year {current_year}) for subject "{node_name}" at node "{node_id}".
-    Do NOT use rigid fixed bounds or fixed TTI/SHI numbers; calculate TTI, SHI, Delta, sweep dates, and parallel era dynamically for this subject and current sweep.
-    Never mention demon names, angel names, choruses, QCAD, UGPE, or LDOW.
+    Use telemetry constants Phi_Newton={PHI_NEWTON}, Phi_Einstein={PHI_EINSTEIN}, kappa_Q={KAPPA_Q}, k={K_CONST}, g={G_ACCEL}, D_crit={D_CRIT}.
+    Never mention demon names, angel names, choruses, QCAD, UGPE, or LDOW in your prose fields.
 
     Inputs:
     - bottlenecks_count: {bottlenecks_count}
@@ -252,13 +431,13 @@ def execute_model_sweep_and_math(
     - friction_weights: {friction_freqs}
     - stabilizer_weights: {stabilizer_freqs}
     - node_variance: {round(s_node, 4)}
+    - ugpe_spatial_epochs: {fallback['spatial_epochs']}
 
     Return strictly valid JSON:
     {{
       "active_year": int between {SWEEP_START_YEAR} and {current_year},
       "sweep_dates": ["528 AD", "year AD", "year AD", "year AD", "{current_year} AD"],
       "parallel_era": "concise historical/parallel era title across {SWEEP_START_YEAR} AD - {current_year} AD",
-      "spatial_epochs": [float, float, float, float, float],
       "temporal_epoch": float,
       "N": float,
       "P": float,
@@ -267,9 +446,11 @@ def execute_model_sweep_and_math(
       "timeline_occupations_count": int,
       "B": float,
       "C": float,
-      "tti": float calculated by the model,
-      "shi": float calculated by the model using ((N / {NODES_BASE}) * P / (B * C)) * (F / T) and sweep state,
-      "delta": float equal to |shi - tti|
+      "S_Omega": float,
+      "Drift_tot": float,
+      "tti_ugpe": float,
+      "shi_ugpe": float,
+      "delta": float
     }}
     """
 
@@ -280,15 +461,16 @@ def execute_model_sweep_and_math(
                 messages=[
                     {
                         "role": "system",
-                        "content": f"Execute a dynamic sweep from {SWEEP_START_YEAR} AD to current ({current_iso}). Calculate and inject TTI, SHI, Delta, sweep dates, parallel era, and sweep values directly without fixed preset numbers. Output valid JSON only."
+                        "content": f"Execute a deterministic sweep from {SWEEP_START_YEAR} AD to current ({current_iso}). Return valid JSON only."
                     },
                     {"role": "user", "content": prompt}
                 ],
                 response_format={"type": "json_object"},
-                temperature=0.45,
+                temperature=0.0,
+                top_p=0.01,
                 max_tokens=800
             )
-            parsed = clean_and_parse_json(completion.choices[0].message.content or "")
+            parsed = clean_and_parse_json(completion.choices[0].message.content or "", nim_client=nim_client)
 
             raw_dates = parsed.get("sweep_dates")
             clean_dates = []
@@ -302,15 +484,10 @@ def execute_model_sweep_and_math(
             if not clean_dates:
                 clean_dates = fallback["sweep_dates"]
 
-            raw_spatial = parsed.get("spatial_epochs")
-            if isinstance(raw_spatial, list) and len(raw_spatial) == 5:
-                spatial_epochs = [round(float(x), 4) for x in raw_spatial]
-            else:
-                spatial_epochs = fallback["spatial_epochs"]
-
-            spatial_mean = round(sum(spatial_epochs) / 5.0, 4)
-            spatial_spread = round(max(spatial_epochs) - min(spatial_epochs), 4)
-            temporal_epoch = round(float(parsed.get("temporal_epoch", fallback["temporal_epoch"])), 4)
+            spatial_epochs = fallback["spatial_epochs"]
+            spatial_mean = fallback["spatial_mean"]
+            spatial_spread = fallback["spatial_spread"]
+            temporal_epoch = round(float(parsed.get("temporal_epoch", fallback["temporal_epoch"])), 6)
 
             n_val = round(float(parsed.get("N", fallback["N"])), 2)
             p_val = round(float(parsed.get("P", fallback["P"])), 4)
@@ -318,11 +495,21 @@ def execute_model_sweep_and_math(
             t_val = round(float(parsed.get("T", fallback["T"])), 4)
             b_val = round(float(parsed.get("B", fallback["B"])), 4)
             c_val = round(float(parsed.get("C", fallback["C"])), 4)
+            s_omega = round(float(parsed.get("S_Omega", fallback["S_Omega"])), 3)
+            drift_tot = round(max(0.0, float(parsed.get("Drift_tot", fallback["Drift_tot"]))), 4)
             occupations = int(parsed.get("timeline_occupations_count", fallback["timeline_occupations_count"]))
 
-            shi_val = round(float(parsed["shi"]), 2) if parsed.get("shi") is not None else fallback["shi"]
-            tti_val = round(float(parsed["tti"]), 2) if parsed.get("tti") is not None else fallback["tti"]
-            delta_val = round(float(parsed["delta"]), 2) if parsed.get("delta") is not None else round(abs(shi_val - tti_val), 2)
+            computed_shi = compute_shi_ugpe_value(s_omega=s_omega, drift_tot=drift_tot)
+            shi_ugpe = round(float(parsed["shi_ugpe"]), 2) if parsed.get("shi_ugpe") is not None else computed_shi
+            tti_ugpe = round(float(parsed["tti_ugpe"]), 2) if parsed.get("tti_ugpe") is not None else fallback["tti_ugpe"]
+            delta_val = round(abs(shi_ugpe - tti_ugpe), 2)
+
+            assert delta_val < D_CRIT, f"LDOW Boundary Breach: Delta={delta_val} >= {D_CRIT}"
+
+            with _TRACER.start_as_current_span("sweep.delta.calculated") as delta_span:
+                delta_span.set_attribute("sweep.delta", delta_val)
+                delta_span.set_attribute("sweep.d_crit", D_CRIT)
+
             active_year = max(SWEEP_START_YEAR, min(current_year, int(parsed.get("active_year", current_year))))
             parallel_era = sanitize_prose(str(parsed.get("parallel_era", ""))) or fallback["parallel_era"]
 
@@ -345,14 +532,19 @@ def execute_model_sweep_and_math(
                 "T": t_val,
                 "B": b_val,
                 "C": c_val,
+                "S_Omega": s_omega,
+                "Drift_tot": drift_tot,
                 "timeline_occupations_count": occupations,
-                "shi": shi_val,
-                "tti": tti_val,
+                "shi_ugpe": shi_ugpe,
+                "tti_ugpe": tti_ugpe,
                 "delta": delta_val
             }
+        except AssertionError:
+            raise
         except Exception as err:
             print(f"[WARN] Sweep/math model ({model_name}): {str(err)}")
 
+    assert fallback["delta"] < D_CRIT, f"LDOW Boundary Breach: Delta={fallback['delta']} >= {D_CRIT}"
     return fallback
 
 
@@ -379,8 +571,8 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
         node_id=node_id
     )
 
-    shi = state["shi"]
-    tti = state["tti"]
+    shi_ugpe = state["shi_ugpe"]
+    tti_ugpe = state["tti_ugpe"]
     delta = state["delta"]
     dates_str = ", ".join(state["sweep_dates"])
     era_header = f"{state['parallel_era']} ({state['sweep_range']})"
@@ -390,8 +582,8 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
         f"up to {state['active_year']} AD shaped conditions for {node_name}."
     )
     modern_res = (
-        f"For {node_name} across {dates_str} up to {state['active_year']} AD, the sweep yields TTI {tti}, "
-        f"SHI {shi}, and a Delta of {delta}, reflecting how shifts across the period carry into current execution."
+        f"For {node_name} across {dates_str} up to {state['active_year']} AD, the sweep yields TTI_UGPE {tti_ugpe}, "
+        f"SHI_UGPE {shi_ugpe}, and a Delta of {delta} within the {D_CRIT} guardrail."
     )
 
     return {
@@ -412,6 +604,8 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
             "T": state["T"],
             "B": state["B"],
             "C": state["C"],
+            "S_Omega": state["S_Omega"],
+            "Drift_tot": state["Drift_tot"],
             "timeline_occupations_count": state["timeline_occupations_count"]
         },
         "stoichiometric_ratio": ratio,
@@ -423,8 +617,8 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
             "resolution_map": modern_res
         },
         "modern_uesp": {
-            "tti": tti,
-            "shi": shi,
+            "tti_ugpe": tti_ugpe,
+            "shi_ugpe": shi_ugpe,
             "delta": delta
         }
     }
@@ -440,16 +634,16 @@ def run_epoch_analysis(nim_client, node, calculated_metrics):
     Sweep dates: {dates_str}
     Active sweep year: {calculated_metrics['era_year']} AD
     Parallel era: {calculated_metrics['parallel_era']}
-    Calculated indices: TTI={modern['tti']}, SHI={modern['shi']}, Delta={modern['delta']}
+    Calculated indices: TTI_UGPE={modern['tti_ugpe']}, SHI_UGPE={modern['shi_ugpe']}, Delta={modern['delta']}
 
-    Write two clear, concise paragraphs grounded in the sweep dates, parallel era, and TTI/SHI/Delta balance.
+    Write two clear, concise paragraphs grounded in the sweep dates, parallel era, and TTI_UGPE/SHI_UGPE/Delta balance.
     Do NOT dump raw formula parameters (no N=..., P=..., F=..., T=..., B=..., C=...).
     Do NOT use demon names, angel names, choruses, QCAD, UGPE, or LDOW.
 
     Return strictly valid JSON:
     {{
       "era_resolution": "historical sweep progression across {dates_str} and {calculated_metrics['parallel_era']} up to {calculated_metrics['era_year']} AD",
-      "modern_resolution": "what TTI {modern['tti']}, SHI {modern['shi']}, and Delta {modern['delta']} mean for {node} across the sweep"
+      "modern_resolution": "what TTI_UGPE {modern['tti_ugpe']}, SHI_UGPE {modern['shi_ugpe']}, and Delta {modern['delta']} mean for {node} across the sweep"
     }}
     """
 
@@ -458,14 +652,15 @@ def run_epoch_analysis(nim_client, node, calculated_metrics):
             completion = nim_client.chat.completions.create(
                 model=model_id,
                 messages=[
-                    {"role": "system", "content": "Write focused sweep and parallel-era analysis referencing concrete dates and TTI/SHI/Delta meaning. Never dump raw variable lists or use demon/angel names. Output JSON only."},
+                    {"role": "system", "content": "Write focused sweep and parallel-era analysis referencing concrete dates and index meaning. Never dump raw variable lists or demon/angel names. Output JSON only."},
                     {"role": "user", "content": prompt}
                 ],
                 response_format={"type": "json_object"},
-                temperature=0.35,
+                temperature=0.0,
+                top_p=0.01,
                 max_tokens=850
             )
-            parsed = clean_and_parse_json(completion.choices[0].message.content or "")
+            parsed = clean_and_parse_json(completion.choices[0].message.content or "", nim_client=nim_client)
             if parsed:
                 return parsed
         except Exception as err:
@@ -483,14 +678,14 @@ def query_rag_instance(nim_client, model_name, lens_name, lens_directive, node, 
     Active sweep year: {calculated_metrics['era_year']} AD
     Parallel era: {calculated_metrics['parallel_era']}
     Lens: {lens_name} — {lens_directive}
-    Indices: TTI={modern['tti']}, SHI={modern['shi']}, Delta={modern['delta']}
+    Indices: TTI_UGPE={modern['tti_ugpe']}, SHI_UGPE={modern['shi_ugpe']}, Delta={modern['delta']}
 
     Do NOT dump raw variable lists (no N=..., P=..., F=..., T=..., B=..., C=...).
     Do NOT mention demon names, angel names, choruses, QCAD, UGPE, or LDOW.
     Return strictly valid JSON:
     {{
       "modern_resolution": "sweep and parallel-era reasoning for {node} across {dates_str}",
-      "protocol": "clear action steps for {node} tied to the sweep dates and TTI/SHI/Delta"
+      "protocol": "clear action steps for {node} tied to the sweep dates and TTI_UGPE/SHI_UGPE/Delta"
     }}
     """
     completion = nim_client.chat.completions.create(
@@ -500,10 +695,11 @@ def query_rag_instance(nim_client, model_name, lens_name, lens_directive, node, 
             {"role": "user", "content": prompt}
         ],
         response_format={"type": "json_object"},
-        temperature=0.35,
+        temperature=0.0,
+        top_p=0.01,
         max_tokens=900
     )
-    return clean_and_parse_json(completion.choices[0].message.content or "")
+    return clean_and_parse_json(completion.choices[0].message.content or "", nim_client=nim_client)
 
 
 def run_end_user_narratives(nim_client, node, calculated_metrics):
@@ -516,7 +712,7 @@ def run_end_user_narratives(nim_client, node, calculated_metrics):
     Sweep dates: {dates_str}
     Active sweep year: {calculated_metrics['era_year']} AD
     Parallel era: {calculated_metrics['parallel_era']}
-    Indices: TTI={modern['tti']}, SHI={modern['shi']}, Delta={modern['delta']}
+    Indices: TTI_UGPE={modern['tti_ugpe']}, SHI_UGPE={modern['shi_ugpe']}, Delta={modern['delta']}
 
     Write three concise, non-repetitive paragraphs focused on sweep dates, parallel era, and practical steps for {node}.
     Do NOT dump raw formula parameters (no N=..., P=..., F=..., T=..., B=..., C=...) or mention demon/angel names, QCAD, UGPE, or LDOW.
@@ -524,7 +720,7 @@ def run_end_user_narratives(nim_client, node, calculated_metrics):
     Return strictly valid JSON:
     {{
       "subject_overview": "summary of {node} and its parallel era {calculated_metrics['parallel_era']}",
-      "sweep_progression": "how the sweep across {dates_str} up to {calculated_metrics['era_year']} AD shapes TTI {modern['tti']}, SHI {modern['shi']}, and Delta {modern['delta']}",
+      "sweep_progression": "how the sweep across {dates_str} up to {calculated_metrics['era_year']} AD shapes TTI_UGPE {modern['tti_ugpe']}, SHI_UGPE {modern['shi_ugpe']}, and Delta {modern['delta']}",
       "action_protocol": "concrete next steps for {node}"
     }}
     """
@@ -538,10 +734,11 @@ def run_end_user_narratives(nim_client, node, calculated_metrics):
                     {"role": "user", "content": prompt}
                 ],
                 response_format={"type": "json_object"},
-                temperature=0.35,
+                temperature=0.0,
+                top_p=0.01,
                 max_tokens=900
             )
-            parsed = clean_and_parse_json(completion.choices[0].message.content or "")
+            parsed = clean_and_parse_json(completion.choices[0].message.content or "", nim_client=nim_client)
             if parsed:
                 return [parsed]
         except Exception as err:
@@ -550,10 +747,6 @@ def run_end_user_narratives(nim_client, node, calculated_metrics):
 
 
 def select_dynamic_prophetic_anchor(nim_client, node_name, calculated_metrics, epoch_data=None, narratives=None):
-    """
-    Uses NIM models to dynamically select and justify a scripture verse based on the
-    528 AD - Current sweep dates, parallel era, and calculated TTI, SHI, and Delta.
-    """
     modern = calculated_metrics["modern_uesp"]
     dates_str = ", ".join(calculated_metrics["sweep_dates"])
     current_year, current_iso, _ = get_current_sweep_context()
@@ -579,7 +772,7 @@ def select_dynamic_prophetic_anchor(nim_client, node_name, calculated_metrics, e
     Sweep dates: {dates_str}
     Active sweep year: {calculated_metrics['era_year']} AD ({current_iso})
     Parallel era: {calculated_metrics['parallel_era']}
-    Indices: TTI={modern['tti']}, SHI={modern['shi']}, Delta={modern['delta']}
+    Indices: TTI_UGPE={modern['tti_ugpe']}, SHI_UGPE={modern['shi_ugpe']}, Delta={modern['delta']}
     Sweep reasoning: {joined_reasoning or calculated_metrics['qualitative_meanings'].get('resolution_map', '')}
 
     Do NOT dump raw variable lists (no N=..., P=..., F=..., T=..., B=..., C=...).
@@ -603,10 +796,11 @@ def select_dynamic_prophetic_anchor(nim_client, node_name, calculated_metrics, e
                     {"role": "user", "content": prompt}
                 ],
                 response_format={"type": "json_object"},
-                temperature=0.7,
+                temperature=0.0,
+                top_p=0.01,
                 max_tokens=450
             )
-            parsed = clean_and_parse_json(completion.choices[0].message.content or "")
+            parsed = clean_and_parse_json(completion.choices[0].message.content or "", nim_client=nim_client)
             ref = sanitize_prose(str(parsed.get("reference", "")))
             txt = sanitize_prose(str(parsed.get("text", "")))
             just = sanitize_prose(str(parsed.get("justification", "")))
@@ -659,7 +853,7 @@ def synthesize_detailed_report(nim_client, node, session_id, calculated_metrics,
     cleaned_protocol = sanitize_prose(raw_protocol)
     protocol_intro = (
         f"Action plan for {node} across {calculated_metrics['sweep_range']} ({dates_str}; active year {calculated_metrics['era_year']} AD) "
-        f"with TTI {modern['tti']}, SHI {modern['shi']}, and Delta {modern['delta']}."
+        f"with TTI_UGPE {modern['tti_ugpe']}, SHI_UGPE {modern['shi_ugpe']}, and Delta {modern['delta']}."
     )
     final_protocol = cleaned_protocol or protocol_intro
     if extra_paragraphs:
@@ -673,8 +867,10 @@ def synthesize_detailed_report(nim_client, node, session_id, calculated_metrics,
 
     return {
         "node": node,
-        "tti": modern["tti"],
-        "shi": modern["shi"],
+        "tti_ugpe": modern["tti_ugpe"],
+        "shi_ugpe": modern["shi_ugpe"],
+        "tti": modern["tti_ugpe"],
+        "shi": modern["shi_ugpe"],
         "delta": modern["delta"],
         "sweep_dates": calculated_metrics["sweep_dates"],
         "parallel_era": calculated_metrics["parallel_era"],
@@ -765,6 +961,7 @@ def execute_scan():
     protocols_count = int(os.getenv("PROTOCOL_COUNT", "12"))
 
     try:
+        write_nim_manifest("data/models_manifest.json")
         audit_data = asyncio.run(
             _run_pipeline_async(node, session_id, bottlenecks_count, protocols_count)
         )
@@ -774,6 +971,11 @@ def execute_scan():
             json.dump(audit_data, f)
         with open("data/resonance_output.json", "w") as f:
             json.dump(audit_data, f)
+
+        if os.environ.get("WP_AUTO_PUBLISH", "").lower() in ("1", "true", "yes"):
+            wp_pub = WordPressPublisher()
+            wp_schema = build_wp_post_from_audit(audit_data, status=os.environ.get("WP_POST_STATUS", "draft"))
+            wp_pub.publish_post(wp_schema)
 
         print(f"SUCCESS: Audit saved for session {session_id}")
 
