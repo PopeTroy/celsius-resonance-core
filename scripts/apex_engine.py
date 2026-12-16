@@ -24,7 +24,7 @@ def get_current_sweep_context():
     now = datetime.datetime.now()
     current_year = now.year
     current_iso = now.strftime("%Y-%m-%d %H:%M:%S")
-    return current_year, current_iso, f"{SWEEP_START_YEAR} AD - Current ({current_year}, {current_iso})"
+    return current_year, current_iso, f"Sweep {SWEEP_START_YEAR} AD - {current_year} AD"
 
 
 # =====================================================================
@@ -77,9 +77,9 @@ SCRIPTURE_NIM_MODELS = [
 ]
 
 RAG_LENSES = [
-    ("sweep_trajectory_rag", "Analyze the subject across the dynamic 528 AD to current sweep using the calculated N, P, F, T, B, C values and spatial/temporal states."),
-    ("metric_divergence_rag", "Explain the relationship between SHI, TTI, and Delta for the subject from the sweep numbers and state shifts."),
-    ("execution_steps_rag", "Provide concrete execution steps for the subject based on the sweep metrics and state transitions.")
+    ("sweep_dates_rag", "Trace concrete dates and turning points along the 528 AD to current sweep for the subject and explain what each date shift means."),
+    ("parallel_era_rag", "Identify the parallel era and historical progression from 528 AD to current and connect it to the subject's current state."),
+    ("execution_steps_rag", "Provide concrete, actionable steps for the subject based on the 528 AD to current sweep and calculated TTI, SHI, and Delta.")
 ]
 
 _RESPONSE_CACHE = {}
@@ -131,6 +131,10 @@ def clean_and_parse_json(raw_text):
 
 
 def sanitize_prose(text):
+    """
+    Cleans internal labels and removes raw variable-dump clutter (like N=144000, P=12, F=..., T=..., B=..., C=...)
+    while keeping dates, years, parallel era names, and clear reasoning intact.
+    """
     if not isinstance(text, str) or not text.strip():
         return ""
     cleaned = re.sub(
@@ -139,6 +143,13 @@ def sanitize_prose(text):
         text,
         flags=re.IGNORECASE,
     )
+    cleaned = re.sub(
+        r"\b[NPFTBC]\s*=\s*[-+]?\d+(?:\.\d+)?(?:\s*,\s*)?",
+        "",
+        cleaned,
+    )
+    cleaned = re.sub(r"\s+,", ",", cleaned)
+    cleaned = re.sub(r",\s*,", ",", cleaned)
     cleaned = re.sub(r"\s{2,}", " ", cleaned).strip()
     return cleaned
 
@@ -150,6 +161,20 @@ def _fallback_sweep_and_math(node_name, bottlenecks_count, protocols_count, fric
 
     f_mean = sum(friction_freqs) / max(1, len(friction_freqs))
     s_mean = sum(stabilizer_freqs) / max(1, len(stabilizer_freqs))
+
+    # Generate valid sweep years strictly within [528, current_year]
+    sweep_years = sorted({
+        SWEEP_START_YEAR,
+        min(current_year, SWEEP_START_YEAR + int(sweep_span * 0.22) + (node_hash % 60)),
+        min(current_year, SWEEP_START_YEAR + int(sweep_span * 0.54) + ((node_hash >> 8) % 70)),
+        min(current_year, SWEEP_START_YEAR + int(sweep_span * 0.81) + ((node_hash >> 16) % 45)),
+        current_year
+    })
+    while len(sweep_years) < 5:
+        candidate = SWEEP_START_YEAR + ((node_hash + len(sweep_years) * 197) % max(1, current_year - SWEEP_START_YEAR + 1))
+        if candidate not in sweep_years:
+            sweep_years.append(candidate)
+            sweep_years.sort()
 
     spatial_epochs = [
         round(0.25 + (0.65 * math.sin((k * 1.17) + (((node_hash >> (k * 13)) & 0xFFFF) / 65535.0) * math.pi + s_node * 0.4) ** 2), 4)
@@ -183,6 +208,8 @@ def _fallback_sweep_and_math(node_name, bottlenecks_count, protocols_count, fric
         "sweep_range": sweep_label,
         "current_timestamp": current_iso,
         "active_year": current_year,
+        "sweep_dates": [f"{y} AD" for y in sweep_years],
+        "parallel_era": f"Historical Transition ({SWEEP_START_YEAR} AD - {current_year} AD)",
         "spatial_epochs": spatial_epochs,
         "spatial_mean": spatial_mean,
         "spatial_spread": spatial_spread,
@@ -198,8 +225,7 @@ def _fallback_sweep_and_math(node_name, bottlenecks_count, protocols_count, fric
         "shi": shi_val,
         "tti": tti_val,
         "delta": delta_val,
-        "raw_shi": round(raw_shi, 6),
-        "sweep_summary": f"Sweep from {SWEEP_START_YEAR} AD to {current_year} for {node_name}."
+        "raw_shi": round(raw_shi, 6)
     }
 
 
@@ -214,8 +240,8 @@ def execute_model_sweep_and_math(
     node_id="GAUTENG_PRIMARY_NODE"
 ):
     """
-    Runs a dynamic sweep from 528 AD to current and has the model calculate and
-    inject spatial/temporal states, N, P, F, T, B, C, TTI, SHI, and Delta.
+    Runs a dynamic sweep from 528 AD to current, letting NIM models compute the math
+    and identify sweep dates and parallel era context.
     """
     current_year, current_iso, sweep_label = get_current_sweep_context()
     fallback = _fallback_sweep_and_math(
@@ -224,7 +250,8 @@ def execute_model_sweep_and_math(
 
     prompt = f"""
     Run a continuous sweep from {SWEEP_START_YEAR} AD to CURRENT ({current_iso}, year {current_year}) for subject "{node_name}" at node "{node_id}".
-    Do NOT mention demon names, angel names, choruses, QCAD, UGPE, or LDOW in your text. Focus on the sweep, numbers, and direct reasoning.
+    Never use demon names, angel names, choruses, QCAD, UGPE, or LDOW.
+    Focus on actual sweep dates/years within {SWEEP_START_YEAR}..{current_year}, the parallel era, and clean reasoning.
 
     Inputs:
     - bottlenecks_count: {bottlenecks_count}
@@ -233,22 +260,23 @@ def execute_model_sweep_and_math(
     - stabilizer_weights: {stabilizer_freqs}
     - node_variance: {round(s_node, 4)}
 
-    Calculate and return strictly valid JSON:
+    Return strictly valid JSON:
     {{
       "active_year": int between {SWEEP_START_YEAR} and {current_year},
+      "sweep_dates": ["528 AD", "year AD", "year AD", "year AD", "{current_year} AD"],
+      "parallel_era": "concise historical/parallel era title across {SWEEP_START_YEAR} AD - {current_year} AD",
       "spatial_epochs": [float, float, float, float, float],
       "temporal_epoch": float,
       "N": float anchored near {NODES_BASE},
-      "P": float for resolutions across {SWEEP_START_YEAR} AD - current,
-      "F": float for filter weights across {SWEEP_START_YEAR} AD - current,
-      "T": float for timeline/space occupations from {SWEEP_START_YEAR} AD - current,
+      "P": float,
+      "F": float,
+      "T": float,
       "timeline_occupations_count": int,
-      "B": float for bottlenecks causing SHI deviation,
-      "C": float for cumulative friction/corruption weights,
+      "B": float,
+      "C": float,
       "tti": float in [14.0, 99.94],
       "shi": float in [10.0, 99.98] derived from ((N / {NODES_BASE}) * P / (B * C)) * (F / T),
-      "delta": float equal to |shi - tti|,
-      "sweep_summary": "direct reasoning from the 528 AD to current sweep and calculated values"
+      "delta": float equal to |shi - tti|
     }}
     """
 
@@ -259,15 +287,27 @@ def execute_model_sweep_and_math(
                 messages=[
                     {
                         "role": "system",
-                        "content": f"Execute a dynamic sweep from {SWEEP_START_YEAR} AD to current ({current_iso}). Calculate and inject all numeric fields and direct sweep reasoning in valid JSON only. Never use demon or angel names."
+                        "content": f"Execute a dynamic sweep from {SWEEP_START_YEAR} AD to current ({current_iso}). Provide realistic sweep dates within {SWEEP_START_YEAR}..{current_year}, a parallel era name, and calculated values in valid JSON only. Never use demon or angel names."
                     },
                     {"role": "user", "content": prompt}
                 ],
                 response_format={"type": "json_object"},
-                temperature=0.3,
-                max_tokens=850
+                temperature=0.35,
+                max_tokens=800
             )
             parsed = clean_and_parse_json(completion.choices[0].message.content or "")
+
+            raw_dates = parsed.get("sweep_dates")
+            clean_dates = []
+            if isinstance(raw_dates, list):
+                for d in raw_dates:
+                    s = str(d).strip()
+                    yr_match = re.search(r"\b(\d{3,4})\b", s)
+                    if yr_match:
+                        yr = max(SWEEP_START_YEAR, min(current_year, int(yr_match.group(1))))
+                        clean_dates.append(f"{yr} AD")
+            if not clean_dates:
+                clean_dates = fallback["sweep_dates"]
 
             raw_spatial = parsed.get("spatial_epochs")
             if isinstance(raw_spatial, list) and len(raw_spatial) == 5:
@@ -294,6 +334,7 @@ def execute_model_sweep_and_math(
             tti_val = round(max(14.0, min(99.94, float(parsed["tti"]))), 2) if parsed.get("tti") is not None else fallback["tti"]
             delta_val = round(abs(shi_val - tti_val), 2)
             active_year = max(SWEEP_START_YEAR, min(current_year, int(parsed.get("active_year", current_year))))
+            parallel_era = sanitize_prose(str(parsed.get("parallel_era", ""))) or fallback["parallel_era"]
 
             return {
                 "source": f"nim_model:{model_name}",
@@ -301,6 +342,8 @@ def execute_model_sweep_and_math(
                 "sweep_range": sweep_label,
                 "current_timestamp": current_iso,
                 "active_year": active_year,
+                "sweep_dates": clean_dates,
+                "parallel_era": parallel_era,
                 "spatial_epochs": spatial_epochs,
                 "spatial_mean": spatial_mean,
                 "spatial_spread": spatial_spread,
@@ -316,8 +359,7 @@ def execute_model_sweep_and_math(
                 "shi": shi_val,
                 "tti": tti_val,
                 "delta": delta_val,
-                "raw_shi": round(raw_shi, 6),
-                "sweep_summary": sanitize_prose(str(parsed.get("sweep_summary", "")))
+                "raw_shi": round(raw_shi, 6)
             }
         except Exception as err:
             print(f"[WARN] Sweep/math model ({model_name}): {str(err)}")
@@ -351,17 +393,16 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
     shi = state["shi"]
     tti = state["tti"]
     delta = state["delta"]
-    relation = f"SHI ({shi}) leads TTI ({tti}) by {delta}" if shi >= tti else f"TTI ({tti}) leads SHI ({shi}) by {delta}"
+    dates_str = ", ".join(state["sweep_dates"])
+    era_header = f"{state['parallel_era']} ({state['sweep_range']})"
 
     era_res = (
-        f"Across {state['sweep_range']} up to {state['active_year']} AD, spatial states {state['spatial_epochs']} "
-        f"and temporal state {state['temporal_epoch']} track friction load C={state['C']} and bottleneck B={state['B']} "
-        f"against resolution factor P={state['P']} and filter F={state['F']}."
+        f"Tracing {dates_str} across {state['sweep_range']} within {state['parallel_era']} shows how structural "
+        f"shifts up to {state['active_year']} AD shaped conditions for {node_name}."
     )
     modern_res = (
-        f"For {node_name} across {state['sweep_range']}, N={state['N']}, P={state['P']}, F={state['F']}, "
-        f"T={state['T']} (occupations={state['timeline_occupations_count']}), B={state['B']}, and C={state['C']} "
-        f"produce {relation}, with ratio {ratio} and variance {round(s_node, 3)}."
+        f"For {node_name} across {dates_str} up to {state['active_year']} AD, the sweep yields TTI {tti}, "
+        f"SHI {shi}, and a Delta of {delta}, reflecting how shifts across the period carry into current execution."
     )
 
     return {
@@ -369,6 +410,8 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
         "protocols_applied": p,
         "era_year": state["active_year"],
         "sweep_range": state["sweep_range"],
+        "sweep_dates": state["sweep_dates"],
+        "parallel_era": state["parallel_era"],
         "current_timestamp": state["current_timestamp"],
         "spatial_epochs": state["spatial_epochs"],
         "temporal_epoch": state["temporal_epoch"],
@@ -387,10 +430,9 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
         "node_entropy_index": round(s_node, 3),
         "equation_solver_model": state["solver_model"],
         "qualitative_meanings": {
-            "parallel_era_header": f"Sweep {SWEEP_START_YEAR} AD - {state['active_year']} AD",
+            "parallel_era_header": era_header,
             "old_resolution": era_res,
-            "resolution_map": modern_res,
-            "sweep_summary": state.get("sweep_summary", "")
+            "resolution_map": modern_res
         },
         "modern_uesp": {
             "tti": tti,
@@ -400,13 +442,132 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
     }
 
 
+def run_epoch_analysis(nim_client, node, calculated_metrics):
+    modern = calculated_metrics["modern_uesp"]
+    dates_str = ", ".join(calculated_metrics["sweep_dates"])
+
+    prompt = f"""
+    Subject: "{node}"
+    Sweep range: {calculated_metrics['sweep_range']}
+    Sweep dates: {dates_str}
+    Active sweep year: {calculated_metrics['era_year']} AD
+    Parallel era: {calculated_metrics['parallel_era']}
+    Calculated indices: TTI={modern['tti']}, SHI={modern['shi']}, Delta={modern['delta']}
+
+    Write two clear, concise paragraphs grounded in the sweep dates, parallel era, and TTI/SHI/Delta balance.
+    Do NOT dump raw formula parameters (no N=..., P=..., F=..., T=..., B=..., C=...).
+    Do NOT use demon names, angel names, choruses, QCAD, UGPE, or LDOW.
+
+    Return strictly valid JSON:
+    {{
+      "era_resolution": "historical sweep progression across {dates_str} and {calculated_metrics['parallel_era']} up to {calculated_metrics['era_year']} AD",
+      "modern_resolution": "what TTI {modern['tti']}, SHI {modern['shi']}, and Delta {modern['delta']} mean for {node} across the sweep"
+    }}
+    """
+
+    for model_id in EPOCH_NIM_MODELS:
+        try:
+            completion = nim_client.chat.completions.create(
+                model=model_id,
+                messages=[
+                    {"role": "system", "content": "Write focused sweep and parallel-era analysis referencing concrete dates and TTI/SHI/Delta meaning. Never dump raw variable lists or use demon/angel names. Output JSON only."},
+                    {"role": "user", "content": prompt}
+                ],
+                response_format={"type": "json_object"},
+                temperature=0.35,
+                max_tokens=850
+            )
+            parsed = clean_and_parse_json(completion.choices[0].message.content or "")
+            if parsed:
+                return parsed
+        except Exception as err:
+            print(f"[WARN] Epoch model ({model_id}): {str(err)}")
+    return {}
+
+
+def query_rag_instance(nim_client, model_name, lens_name, lens_directive, node, calculated_metrics):
+    modern = calculated_metrics["modern_uesp"]
+    dates_str = ", ".join(calculated_metrics["sweep_dates"])
+    prompt = f"""
+    Subject: "{node}"
+    Sweep range: {calculated_metrics['sweep_range']}
+    Sweep dates: {dates_str}
+    Active sweep year: {calculated_metrics['era_year']} AD
+    Parallel era: {calculated_metrics['parallel_era']}
+    Lens: {lens_name} — {lens_directive}
+    Indices: TTI={modern['tti']}, SHI={modern['shi']}, Delta={modern['delta']}
+
+    Do NOT dump raw variable lists (no N=..., P=..., F=..., T=..., B=..., C=...).
+    Do NOT mention demon names, angel names, choruses, QCAD, UGPE, or LDOW.
+    Return strictly valid JSON:
+    {{
+      "modern_resolution": "sweep and parallel-era reasoning for {node} across {dates_str}",
+      "protocol": "clear action steps for {node} tied to the sweep dates and TTI/SHI/Delta"
+    }}
+    """
+    completion = nim_client.chat.completions.create(
+        model=model_name,
+        messages=[
+            {"role": "system", "content": "Focus on sweep dates, parallel era, and actionable reasoning. Never dump raw variable formulas or demon/angel names. Output JSON only."},
+            {"role": "user", "content": prompt}
+        ],
+        response_format={"type": "json_object"},
+        temperature=0.35,
+        max_tokens=900
+    )
+    return clean_and_parse_json(completion.choices[0].message.content or "")
+
+
+def run_end_user_narratives(nim_client, node, calculated_metrics):
+    modern = calculated_metrics["modern_uesp"]
+    dates_str = ", ".join(calculated_metrics["sweep_dates"])
+
+    prompt = f"""
+    Subject: "{node}"
+    Sweep range: {calculated_metrics['sweep_range']}
+    Sweep dates: {dates_str}
+    Active sweep year: {calculated_metrics['era_year']} AD
+    Parallel era: {calculated_metrics['parallel_era']}
+    Indices: TTI={modern['tti']}, SHI={modern['shi']}, Delta={modern['delta']}
+
+    Write three concise, non-repetitive paragraphs focused on sweep dates, parallel era, and practical steps for {node}.
+    Do NOT dump raw formula parameters (no N=..., P=..., F=..., T=..., B=..., C=...) or mention demon/angel names, QCAD, UGPE, or LDOW.
+
+    Return strictly valid JSON:
+    {{
+      "subject_overview": "summary of {node} and its parallel era {calculated_metrics['parallel_era']}",
+      "sweep_progression": "how the sweep across {dates_str} up to {calculated_metrics['era_year']} AD shapes TTI {modern['tti']}, SHI {modern['shi']}, and Delta {modern['delta']}",
+      "action_protocol": "concrete next steps for {node}"
+    }}
+    """
+
+    for model_id in NARRATIVE_NIM_MODELS:
+        try:
+            completion = nim_client.chat.completions.create(
+                model=model_id,
+                messages=[
+                    {"role": "system", "content": "Write three clear paragraphs focused on sweep dates, parallel era, and practical execution. Never dump raw variable formulas or demon/angel names. Output JSON only."},
+                    {"role": "user", "content": prompt}
+                ],
+                response_format={"type": "json_object"},
+                temperature=0.35,
+                max_tokens=900
+            )
+            parsed = clean_and_parse_json(completion.choices[0].message.content or "")
+            if parsed:
+                return [parsed]
+        except Exception as err:
+            print(f"[WARN] Narrative model ({model_id}): {str(err)}")
+    return []
+
+
 def select_dynamic_prophetic_anchor(nim_client, node_name, calculated_metrics, epoch_data=None, narratives=None):
     """
     Uses NIM models to dynamically select and justify a scripture verse based on the
-    528 AD - Current sweep, N, P, F, T, B, C, TTI, SHI, Delta, and sweep reasoning.
+    528 AD - Current sweep dates, parallel era, and calculated TTI, SHI, and Delta.
     """
-    npftbc = calculated_metrics["sweep_npftbc"]
     modern = calculated_metrics["modern_uesp"]
+    dates_str = ", ".join(calculated_metrics["sweep_dates"])
     current_year, current_iso, _ = get_current_sweep_context()
 
     reasoning_notes = []
@@ -419,24 +580,26 @@ def select_dynamic_prophetic_anchor(nim_client, node_name, calculated_metrics, e
             for k in ("subject_overview", "sweep_progression", "action_protocol"):
                 if isinstance(n.get(k), str) and n[k].strip():
                     reasoning_notes.append(n[k].strip())
-    joined_reasoning = " | ".join(reasoning_notes[:2])[:600]
+    joined_reasoning = " | ".join(reasoning_notes[:2])[:550]
 
     prompt = f"""
-    Select a single fitting Bible verse (reference and exact verse text) for subject "{node_name}"
-    based strictly on the sweep and mathematical reasoning below. Do NOT default to overused verses
-    unless mathematically and contextually warranted by the numbers.
+    Select a fitting Bible verse (reference and exact verse text) for subject "{node_name}"
+    based on the sweep dates, parallel era, and sweep reasoning below. Vary your verse selection
+    across sweeps so it never becomes a stagnant repeat.
 
-    Sweep: {calculated_metrics['sweep_range']} | Sweep year: {calculated_metrics['era_year']} AD | Timestamp: {current_iso}
-    Spatial states: {calculated_metrics['spatial_epochs']} | Temporal state: {calculated_metrics['temporal_epoch']}
-    Equations & values: N={npftbc['N']}, P={npftbc['P']}, F={npftbc['F']}, T={npftbc['T']} (occupations={npftbc['timeline_occupations_count']}), B={npftbc['B']}, C={npftbc['C']}
-    Derived metrics: TTI={modern['tti']}, SHI={modern['shi']}, Delta={modern['delta']}
+    Sweep range: {calculated_metrics['sweep_range']}
+    Sweep dates: {dates_str}
+    Active sweep year: {calculated_metrics['era_year']} AD ({current_iso})
+    Parallel era: {calculated_metrics['parallel_era']}
+    Indices: TTI={modern['tti']}, SHI={modern['shi']}, Delta={modern['delta']}
     Sweep reasoning: {joined_reasoning or calculated_metrics['qualitative_meanings'].get('resolution_map', '')}
 
+    Do NOT dump raw variable lists (no N=..., P=..., F=..., T=..., B=..., C=...).
     Return strictly valid JSON:
     {{
       "reference": "Book Chapter:Verse",
       "text": "verse text",
-      "justification": "reasoning linking TTI, SHI, Delta, N, P, F, T, B, C, and the {SWEEP_START_YEAR} AD - {current_year} sweep to this verse"
+      "justification": "why this verse fits {node_name}, the parallel era, and the {SWEEP_START_YEAR} AD - {current_year} sweep"
     }}
     """
 
@@ -447,12 +610,12 @@ def select_dynamic_prophetic_anchor(nim_client, node_name, calculated_metrics, e
                 messages=[
                     {
                         "role": "system",
-                        "content": "Select a fitting scripture verse dynamically for each sweep and justify why it fits the equations (N, P, F, T, B, C, TTI, SHI, Delta) and sweep reasoning. Output valid JSON only."
+                        "content": "Dynamically choose a fitting scripture verse for each sweep and justify why it fits the sweep dates, parallel era, and reasoning. Output valid JSON only."
                     },
                     {"role": "user", "content": prompt}
                 ],
                 response_format={"type": "json_object"},
-                temperature=0.65,
+                temperature=0.7,
                 max_tokens=450
             )
             parsed = clean_and_parse_json(completion.choices[0].message.content or "")
@@ -472,120 +635,11 @@ def select_dynamic_prophetic_anchor(nim_client, node_name, calculated_metrics, e
     raise RuntimeError("All NIM models failed to generate a dynamic scripture selection.")
 
 
-def run_epoch_analysis(nim_client, node, calculated_metrics):
-    npftbc = calculated_metrics["sweep_npftbc"]
-    modern = calculated_metrics["modern_uesp"]
-
-    prompt = f"""
-    Subject: "{node}"
-    Sweep: {calculated_metrics['sweep_range']} | Sweep year: {calculated_metrics['era_year']} AD
-    Spatial states: {calculated_metrics['spatial_epochs']} | Temporal state: {calculated_metrics['temporal_epoch']}
-    N={npftbc['N']}, P={npftbc['P']}, F={npftbc['F']}, T={npftbc['T']} (occupations={npftbc['timeline_occupations_count']}), B={npftbc['B']}, C={npftbc['C']}
-    TTI={modern['tti']}, SHI={modern['shi']}, Delta={modern['delta']}
-
-    Do NOT mention demon names, angel names, choruses, QCAD, UGPE, or LDOW.
-    Return strictly valid JSON:
-    {{
-      "era_resolution": "sweep reasoning from {SWEEP_START_YEAR} AD through {calculated_metrics['era_year']} AD",
-      "modern_resolution": "reasoning for {node} from TTI={modern['tti']}, SHI={modern['shi']}, Delta={modern['delta']} and N, P, F, T, B, C"
-    }}
-    """
-
-    for model_id in EPOCH_NIM_MODELS:
-        try:
-            completion = nim_client.chat.completions.create(
-                model=model_id,
-                messages=[
-                    {"role": "system", "content": "Provide direct sweep reasoning from the numbers and timeline only. Never use demon or angel names. Output JSON only."},
-                    {"role": "user", "content": prompt}
-                ],
-                response_format={"type": "json_object"},
-                temperature=0.25,
-                max_tokens=900
-            )
-            parsed = clean_and_parse_json(completion.choices[0].message.content or "")
-            if parsed:
-                return parsed
-        except Exception as err:
-            print(f"[WARN] Epoch model ({model_id}): {str(err)}")
-    return {}
-
-
-def query_rag_instance(nim_client, model_name, lens_name, lens_directive, node, calculated_metrics):
-    npftbc = calculated_metrics["sweep_npftbc"]
-    modern = calculated_metrics["modern_uesp"]
-    prompt = f"""
-    Subject: "{node}"
-    Sweep: {calculated_metrics['sweep_range']} | Sweep year: {calculated_metrics['era_year']} AD
-    Lens: {lens_name} — {lens_directive}
-    Spatial states: {calculated_metrics['spatial_epochs']} | Temporal state: {calculated_metrics['temporal_epoch']}
-    N={npftbc['N']}, P={npftbc['P']}, F={npftbc['F']}, T={npftbc['T']} (occupations={npftbc['timeline_occupations_count']}), B={npftbc['B']}, C={npftbc['C']}
-    TTI={modern['tti']}, SHI={modern['shi']}, Delta={modern['delta']}
-
-    Do NOT mention demon names, angel names, choruses, QCAD, UGPE, or LDOW.
-    Return strictly valid JSON:
-    {{
-      "modern_resolution": "direct reasoning from the sweep and math",
-      "protocol": "numbered action steps derived from the sweep and metrics"
-    }}
-    """
-    completion = nim_client.chat.completions.create(
-        model=model_name,
-        messages=[
-            {"role": "system", "content": "Provide direct sweep reasoning and action steps from the provided math only. Never use demon or angel names. Output JSON only."},
-            {"role": "user", "content": prompt}
-        ],
-        response_format={"type": "json_object"},
-        temperature=0.25,
-        max_tokens=950
-    )
-    return clean_and_parse_json(completion.choices[0].message.content or "")
-
-
-def run_end_user_narratives(nim_client, node, calculated_metrics):
-    npftbc = calculated_metrics["sweep_npftbc"]
-    modern = calculated_metrics["modern_uesp"]
-
-    prompt = f"""
-    Subject: "{node}"
-    Sweep: {calculated_metrics['sweep_range']} | Sweep year: {calculated_metrics['era_year']} AD
-    Spatial states: {calculated_metrics['spatial_epochs']} | Temporal state: {calculated_metrics['temporal_epoch']}
-    N={npftbc['N']}, P={npftbc['P']}, F={npftbc['F']}, T={npftbc['T']} (occupations={npftbc['timeline_occupations_count']}), B={npftbc['B']}, C={npftbc['C']}
-    TTI={modern['tti']}, SHI={modern['shi']}, Delta={modern['delta']}
-
-    Do NOT mention demon names, angel names, choruses, QCAD, UGPE, or LDOW.
-    Return strictly valid JSON:
-    {{
-      "subject_overview": "direct overview of {node} from the sweep and metrics",
-      "sweep_progression": "how the sweep from {SWEEP_START_YEAR} AD to current shapes TTI, SHI, and Delta",
-      "action_protocol": "action steps for {node} based on the calculated metrics"
-    }}
-    """
-
-    for model_id in NARRATIVE_NIM_MODELS:
-        try:
-            completion = nim_client.chat.completions.create(
-                model=model_id,
-                messages=[
-                    {"role": "system", "content": "Write three clear, direct paragraphs grounded strictly in the sweep and math. Never use demon or angel names. Output JSON only."},
-                    {"role": "user", "content": prompt}
-                ],
-                response_format={"type": "json_object"},
-                temperature=0.25,
-                max_tokens=950
-            )
-            parsed = clean_and_parse_json(completion.choices[0].message.content or "")
-            if parsed:
-                return [parsed]
-        except Exception as err:
-            print(f"[WARN] Narrative model ({model_id}): {str(err)}")
-    return []
-
-
 def synthesize_detailed_report(nim_client, node, session_id, calculated_metrics, epoch_data, rag_results, narratives):
     modern = calculated_metrics["modern_uesp"]
     meanings = calculated_metrics["qualitative_meanings"]
     npftbc = calculated_metrics["sweep_npftbc"]
+    dates_str = ", ".join(calculated_metrics["sweep_dates"])
     anchor = select_dynamic_prophetic_anchor(
         nim_client, node, calculated_metrics, epoch_data=epoch_data, narratives=narratives
     )
@@ -616,11 +670,8 @@ def synthesize_detailed_report(nim_client, node, session_id, calculated_metrics,
 
     cleaned_protocol = sanitize_prose(raw_protocol)
     protocol_intro = (
-        f"Sweep {calculated_metrics['sweep_range']} for {node} at year {calculated_metrics['era_year']} AD: "
-        f"TTI={modern['tti']}, SHI={modern['shi']}, Delta={modern['delta']} "
-        f"with N={npftbc['N']}, P={npftbc['P']}, F={npftbc['F']}, T={npftbc['T']} "
-        f"(occupations={npftbc['timeline_occupations_count']}), B={npftbc['B']}, C={npftbc['C']}, "
-        f"spatial={calculated_metrics['spatial_epochs']}, temporal={calculated_metrics['temporal_epoch']}."
+        f"Action plan for {node} across {calculated_metrics['sweep_range']} ({dates_str}; active year {calculated_metrics['era_year']} AD) "
+        f"with TTI {modern['tti']}, SHI {modern['shi']}, and Delta {modern['delta']}."
     )
     final_protocol = cleaned_protocol or protocol_intro
     if extra_paragraphs:
@@ -629,7 +680,7 @@ def synthesize_detailed_report(nim_client, node, session_id, calculated_metrics,
     justification_part = f" — {anchor['justification']}" if anchor.get("justification") else ""
     clean_context = sanitize_prose(
         f"{anchor['reference']}: \"{anchor['text']}\"{justification_part} "
-        f"[{node}, year {calculated_metrics['era_year']} AD, TTI={modern['tti']}, SHI={modern['shi']}, Delta={modern['delta']}]."
+        f"[{node}, {calculated_metrics['parallel_era']}, sweep dates {dates_str}, year {calculated_metrics['era_year']} AD]."
     )
 
     return {
@@ -637,6 +688,8 @@ def synthesize_detailed_report(nim_client, node, session_id, calculated_metrics,
         "tti": modern["tti"],
         "shi": modern["shi"],
         "delta": modern["delta"],
+        "sweep_dates": calculated_metrics["sweep_dates"],
+        "parallel_era": calculated_metrics["parallel_era"],
         "sweep_npftbc": npftbc,
         "historical_parallel": meanings["parallel_era_header"],
         "era_resolution": best_era_res,
