@@ -1,10 +1,11 @@
 {
   "nvidia/gemma-2-27b-instruct": -10.0,
   "nvidia/nemotron-3.5-lightning-30b-a3b": -10.0,
-  "minimaxai/minimax-m3.1-flash": -8.0,
+  "minimaxai/minimax-m3.1-flash": -10.0,
   "qwen/qwen4-35b-a3b": -10.0,
   "nvidia/nemotron-3-super-120b-a12b": -6.0,
   "nvidia/gemma-2-9b-instruct": -8.5,
   "mistralai/mixtral-8x22b-instruct-v0.1": -1.0,
-  "nvidia/codegemma-7b": -2.5
+  "nvidia/codegemma-7b": -2.5,
+  "nvidia/nemotron-3.5-super-vl-120b-a12b": -2.0
 }

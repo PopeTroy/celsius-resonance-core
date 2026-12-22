@@ -9,11 +9,11 @@
   "models": [
     {
       "role": "sweep_and_epoch_primary",
-      "image": "nvcr.io/nim/google/gemma-2-27b-instruct:latest",
-      "model_id": "nvidia/gemma-2-27b-instruct",
+      "image": "nvcr.io/nim/nvidia/nemotron-3.5-lightning-30b-a3b:latest",
+      "model_id": "nvidia/nemotron-3.5-lightning-30b-a3b",
       "physics_domain": "UGPE",
-      "precision_tier": "bf16",
-      "download_hash": "c498dc0ba28fa45eede206f9172c6bcfa87643aea5f88ebfb2656278072afebb",
+      "precision_tier": "fp8",
+      "download_hash": "d628f4d2330ed01301ca55a0b44af5c9bbbb14b11da8119d5ade43929cee90b7",
       "license_compliance": "NVIDIA-NIM-EULA-VERIFIED"
     },
     {
@@ -36,11 +36,11 @@
     },
     {
       "role": "secondary_reasoning",
-      "image": "nvcr.io/nim/nvidia/nemotron-3.5-lightning-30b-a3b:latest",
-      "model_id": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "image": "nvcr.io/nim/nvidia/nemotron-3.5-super-vl-120b-a12b:latest",
+      "model_id": "nvidia/nemotron-3.5-super-vl-120b-a12b",
       "physics_domain": "BRUS",
       "precision_tier": "fp8",
-      "download_hash": "d628f4d2330ed01301ca55a0b44af5c9bbbb14b11da8119d5ade43929cee90b7",
+      "download_hash": "f7ab4e28ddc1c9c73df143a6934b8686067fff52b0d569ca840be7eddfcee582",
       "license_compliance": "NVIDIA-NIM-EULA-VERIFIED"
     }
   ]
