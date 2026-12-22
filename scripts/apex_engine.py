@@ -87,6 +87,16 @@ def _atomic_write_json(target_path: str, payload: Any) -> None:
     os.replace(tmp_path, target_path)
 
 
+def _safe_float(val: Any, default: float) -> float:
+    if val is None or isinstance(val, bool):
+        return default
+    try:
+        parsed = float(val)
+        return default if (math.isnan(parsed) or math.isinf(parsed)) else parsed
+    except (TypeError, ValueError):
+        return default
+
+
 def get_current_sweep_context():
     now = datetime.datetime.now()
     current_year = now.year
@@ -318,10 +328,6 @@ CALIBRATION_STATE = SweepCalibrationState()
 # 2B. BRUS EQUATION, 1:6000 QUANTUM CLOCK DILATION & ML-DIP ENGINE
 # =====================================================================
 def compute_quantum_time_dilation(current_year: int, node_hash: int) -> Dict[str, Any]:
-    """
-    Computes time dilation at a 1:6000 quantum clock cycle ratio
-    (1 quantum clock cycle per 6000 reference sweep cycles).
-    """
     sweep_years = max(1, current_year - SWEEP_START_YEAR)
     reference_cycles = int(NODES_BASE * (sweep_years / 100.0))
     quantum_clock_cycles = round(reference_cycles * QUANTUM_TIME_DILATION_RATIO, 4)
@@ -779,11 +785,6 @@ def compute_ugpe_spatial_epochs(node_hash: int) -> List[float]:
     return epochs
 
 
-def compute_shi_ugpe_value(s_omega: float = S_OMEGA_TELEMETRY, drift_tot: float = DRIFT_TOT_TELEMETRY) -> float:
-    shi_norm = (s_omega / NODES_BASE) * (PHI_EINSTEIN / PHI_NEWTON) * (1.0 / (1.0 + drift_tot))
-    return round(shi_norm * 100.0, 2)
-
-
 def _fallback_sweep_and_math(node_name, bottlenecks_count, protocols_count, friction_freqs, stabilizer_freqs, s_node):
     with _TRACER.start_as_current_span("sweep.fallback.triggered") as span:
         current_year, current_iso, sweep_label = get_current_sweep_context()
@@ -840,8 +841,9 @@ def _fallback_sweep_and_math(node_name, bottlenecks_count, protocols_count, fric
         b_val = round(max(1.0, (bottlenecks_count / max(1, protocols_count)) * (1.0 + f_mean / 150.0) * 10.0), 4)
         c_val = round(max(1.0, sum(friction_freqs) * (1.0 + f_mean / 240.0)), 4)
 
-        shi_ugpe = compute_shi_ugpe_value(s_omega=s_omega, drift_tot=drift_tot)
-        tti_ugpe = round(shi_ugpe * (1.0 - min(0.04, drift_tot * (0.08 + cal_step["alpha_eff"]))), 2)
+        # Last-resort fallback only when LLM sweep models cannot return SHI/TTI
+        shi_ugpe = round(max(0.0, min(100.0, (s_omega / NODES_BASE) * (PHI_EINSTEIN / PHI_NEWTON) * 100.0)), 2)
+        tti_ugpe = round(max(0.0, min(100.0, shi_ugpe * (1.0 - min(0.04, drift_tot * (0.08 + cal_step["alpha_eff"]))))), 2)
         delta_val = round(abs(shi_ugpe - tti_ugpe), 2)
 
         sweep_dates = [f"{y} AD" for y in sweep_years]
@@ -910,8 +912,17 @@ def execute_model_sweep_and_math(
     )
 
     prompt = f"""
+    ROLE: UESP 33° PRCE GLOBAL STRATEGIC AUDITOR.
     Run a continuous sweep from {SWEEP_START_YEAR} AD to CURRENT ({current_iso}, year {current_year}) for subject "{node_name}" at node "{node_id}".
-    Use telemetry constants Phi_Newton={PHI_NEWTON}, Phi_Einstein={PHI_EINSTEIN}, kappa_Q={KAPPA_Q}, k={K_CONST}, g={G_ACCEL}, D_crit={D_CRIT}.
+
+    CALCULATION PROTOCOL (LLM-DERIVED, NO PYTHON OVERRIDE):
+    1. IDENTIFY FRICTIONS: Analyze bottlenecks, regulatory filters, and systemic resistance inherent to "{node_name}".
+    2. SHI CALCULATION (0.0 to 100.0):
+       SHI = (Global Infrastructure Readiness - Localized Subject Friction) / Systemic Resilience.
+    3. TTI CALCULATION (0.0 to 100.0):
+       TTI = (Deployment Velocity / Subject Complexity) * Real-Time Alignment.
+
+    Use telemetry context Phi_Newton={PHI_NEWTON}, Phi_Einstein={PHI_EINSTEIN}, kappa_Q={KAPPA_Q}, k={K_CONST}, g={G_ACCEL}, D_crit={D_CRIT}.
     Apply quantum clock cycle time dilation ratio 1:6000: {fallback['quantum_time_dilation']} and fractional accumulator state {fallback['calibration']}.
     Incorporate nano-scale Brus metrics {fallback['nanoscale_brus']} and ML-DIP pre-pass {fallback['ml_dip']}.
     In parallel_era, state the actual date or date range belonging to that parallel era inside parentheses (...).
@@ -942,6 +953,8 @@ def execute_model_sweep_and_math(
       "C": float,
       "S_Omega": float,
       "Drift_tot": float,
+      "shi": float,
+      "tti": float,
       "tti_ugpe": float,
       "shi_ugpe": float,
       "delta": float
@@ -955,7 +968,7 @@ def execute_model_sweep_and_math(
                 messages=[
                     {
                         "role": "system",
-                        "content": f"Execute a deterministic sweep from {SWEEP_START_YEAR} AD to current ({current_iso}) with 1:6000 quantum clock cycle time dilation. Return valid JSON only."
+                        "content": f"Execute a 33° PRCE sweep from {SWEEP_START_YEAR} AD to current ({current_iso}) with 1:6000 quantum clock cycle time dilation. Calculate SHI and TTI directly from the mandate and return valid JSON only."
                     },
                     {"role": "user", "content": prompt}
                 ],
@@ -981,23 +994,25 @@ def execute_model_sweep_and_math(
             spatial_epochs = fallback["spatial_epochs"]
             spatial_mean = fallback["spatial_mean"]
             spatial_spread = fallback["spatial_spread"]
-            temporal_epoch = round(float(parsed.get("temporal_epoch", fallback["temporal_epoch"])), 6)
+            temporal_epoch = round(_safe_float(parsed.get("temporal_epoch"), fallback["temporal_epoch"]), 6)
 
-            n_val = round(float(parsed.get("N", fallback["N"])), 2)
-            p_val = round(float(parsed.get("P", fallback["P"])), 4)
-            f_val = round(float(parsed.get("F", fallback["F"])), 4)
-            t_val = round(float(parsed.get("T", fallback["T"])), 4)
-            b_val = round(float(parsed.get("B", fallback["B"])), 4)
-            c_val = round(float(parsed.get("C", fallback["C"])), 4)
-            s_omega = round(float(parsed.get("S_Omega", fallback["S_Omega"])), 3)
-            drift_tot = round(max(0.0, float(parsed.get("Drift_tot", fallback["Drift_tot"]))), 4)
-            occupations = int(parsed.get("timeline_occupations_count", fallback["timeline_occupations_count"]))
-            pattern_hits = max(1, int(parsed.get("pattern_occurrences", fallback["pattern_occurrences"])))
-            humanity_successes = max(0, min(pattern_hits, int(parsed.get("humanity_successes", fallback["humanity_successes"]))))
+            n_val = round(_safe_float(parsed.get("N"), fallback["N"]), 2)
+            p_val = round(_safe_float(parsed.get("P"), fallback["P"]), 4)
+            f_val = round(_safe_float(parsed.get("F"), fallback["F"]), 4)
+            t_val = round(_safe_float(parsed.get("T"), fallback["T"]), 4)
+            b_val = round(_safe_float(parsed.get("B"), fallback["B"]), 4)
+            c_val = round(_safe_float(parsed.get("C"), fallback["C"]), 4)
+            s_omega = round(_safe_float(parsed.get("S_Omega"), fallback["S_Omega"]), 3)
+            drift_tot = round(max(0.0, _safe_float(parsed.get("Drift_tot"), fallback["Drift_tot"])), 4)
+            occupations = int(_safe_float(parsed.get("timeline_occupations_count"), fallback["timeline_occupations_count"]))
+            pattern_hits = max(1, int(_safe_float(parsed.get("pattern_occurrences"), fallback["pattern_occurrences"])))
+            humanity_successes = max(0, min(pattern_hits, int(_safe_float(parsed.get("humanity_successes"), fallback["humanity_successes"]))))
 
-            computed_shi = compute_shi_ugpe_value(s_omega=s_omega, drift_tot=drift_tot)
-            shi_ugpe = round(float(parsed["shi_ugpe"]), 2) if parsed.get("shi_ugpe") is not None else computed_shi
-            tti_ugpe = round(float(parsed["tti_ugpe"]), 2) if parsed.get("tti_ugpe") is not None else fallback["tti_ugpe"]
+            # LLM-derived SHI & TTI (no Python formula override)
+            raw_shi = parsed.get("shi_ugpe") if parsed.get("shi_ugpe") is not None else parsed.get("shi")
+            raw_tti = parsed.get("tti_ugpe") if parsed.get("tti_ugpe") is not None else parsed.get("tti")
+            shi_ugpe = round(_safe_float(raw_shi, fallback["shi_ugpe"]), 2)
+            tti_ugpe = round(_safe_float(raw_tti, fallback["tti_ugpe"]), 2)
             delta_val = round(abs(shi_ugpe - tti_ugpe), 2)
 
             assert delta_val < D_CRIT, f"LDOW Boundary Breach: Delta={delta_val} >= {D_CRIT}"
@@ -1006,7 +1021,7 @@ def execute_model_sweep_and_math(
                 delta_span.set_attribute("sweep.delta", delta_val)
                 delta_span.set_attribute("sweep.d_crit", D_CRIT)
 
-            active_year = max(SWEEP_START_YEAR, min(current_year, int(parsed.get("active_year", current_year))))
+            active_year = max(SWEEP_START_YEAR, min(current_year, int(_safe_float(parsed.get("active_year"), current_year))))
 
             raw_era = sanitize_prose(str(parsed.get("parallel_era", "")))
             era_paren_match = re.search(r"\(([^)]+)\)", raw_era)
