@@ -2,13 +2,14 @@ import os
 import json
 import re
 import math
+import time
 import asyncio
 import datetime
 import hashlib
 import urllib.request
 import urllib.error
 from concurrent.futures import ThreadPoolExecutor
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Set
 
 try:
     import requests
@@ -64,6 +65,7 @@ D_CRIT = 6.66
 ALPHA_EFF_MAX = 0.1
 DRIFT_WATCHDOG_THRESHOLD = 1.0
 EPHEMERAL_RAG_MAX_BYTES = 512 * 1024 * 1024
+MODEL_QUARANTINE_TTL_SEC = 3600
 
 # Quantum Clock Cycle Time Dilation (1:6000 ratio)
 QUANTUM_CLOCK_SCALE = 6000.0
@@ -138,41 +140,40 @@ STABILIZING_PROFILES = [
 ]
 
 # =====================================================================
-# 2. NIM MODEL POOLS (GEMMA 2 & CODEGEMMA PRIMARY)
+# 2. NIM MODEL POOLS (FAST / ACTIVE NIM FAMILIES)
 # =====================================================================
 SWEEP_ENGINE_NIM_MODELS = [
-    "nvidia/gemma-2-27b-instruct",
     "nvidia/nemotron-3.5-lightning-30b-a3b",
-    "minimaxai/minimax-m3.1-flash",
+    "nvidia/nemotron-3.5-super-vl-120b-a12b",
     "qwen/qwen4-35b-a3b",
-    "nvidia/nemotron-3-super-120b-a12b"
+    "minimaxai/minimax-m3.1-flash",
+    "nvidia/gemma-2-9b-instruct"
 ]
 
 EPOCH_NIM_MODELS = [
-    "nvidia/gemma-2-27b-instruct",
     "nvidia/nemotron-3.5-lightning-30b-a3b",
-    "minimaxai/minimax-m3.1-flash",
-    "qwen/qwen4-35b-a3b"
+    "nvidia/gemma-2-9b-instruct",
+    "qwen/qwen4-35b-a3b",
+    "minimaxai/minimax-m3.1-flash"
 ]
 
 NARRATIVE_NIM_MODELS = [
-    "nvidia/gemma-2-9b-instruct",
     "nvidia/nemotron-3.5-lightning-30b-a3b",
-    "minimaxai/minimax-m3.1-flash",
+    "nvidia/gemma-2-9b-instruct",
     "qwen/qwen4-35b-a3b",
-    "mistralai/mixtral-8x22b-instruct-v0.1"
+    "minimaxai/minimax-m3.1-flash"
 ]
 
 SCRIPTURE_NIM_MODELS = [
-    "nvidia/gemma-2-9b-instruct",
     "nvidia/nemotron-3.5-lightning-30b-a3b",
+    "nvidia/gemma-2-9b-instruct",
     "qwen/qwen4-35b-a3b",
-    "minimaxai/minimax-m3.1-flash",
-    "nvidia/nemotron-3-super-120b-a12b"
+    "nvidia/nemotron-3.5-super-vl-120b-a12b"
 ]
 
 JSON_REPAIR_NIM_MODELS = [
     "nvidia/codegemma-7b",
+    "nvidia/nemotron-3.5-lightning-30b-a3b",
     "nvidia/gemma-2-9b-instruct"
 ]
 
@@ -182,11 +183,11 @@ DOWNLOADABLE_NIM_MANIFEST = {
     "models": [
         {
             "role": "sweep_and_epoch_primary",
-            "image": "nvcr.io/nim/google/gemma-2-27b-instruct:latest",
-            "model_id": "nvidia/gemma-2-27b-instruct",
+            "image": "nvcr.io/nim/nvidia/nemotron-3.5-lightning-30b-a3b:latest",
+            "model_id": "nvidia/nemotron-3.5-lightning-30b-a3b",
             "physics_domain": "UGPE",
-            "precision_tier": "bf16",
-            "download_hash": hashlib.sha256(b"nvcr.io/nim/google/gemma-2-27b-instruct:latest").hexdigest(),
+            "precision_tier": "fp8",
+            "download_hash": hashlib.sha256(b"nvcr.io/nim/nvidia/nemotron-3.5-lightning-30b-a3b:latest").hexdigest(),
             "license_compliance": "NVIDIA-NIM-EULA-VERIFIED"
         },
         {
@@ -209,11 +210,11 @@ DOWNLOADABLE_NIM_MANIFEST = {
         },
         {
             "role": "secondary_reasoning",
-            "image": "nvcr.io/nim/nvidia/nemotron-3.5-lightning-30b-a3b:latest",
-            "model_id": "nvidia/nemotron-3.5-lightning-30b-a3b",
+            "image": "nvcr.io/nim/nvidia/nemotron-3.5-super-vl-120b-a12b:latest",
+            "model_id": "nvidia/nemotron-3.5-super-vl-120b-a12b",
             "physics_domain": "BRUS",
             "precision_tier": "fp8",
-            "download_hash": hashlib.sha256(b"nvcr.io/nim/nvidia/nemotron-3.5-lightning-30b-a3b:latest").hexdigest(),
+            "download_hash": hashlib.sha256(b"nvcr.io/nim/nvidia/nemotron-3.5-super-vl-120b-a12b:latest").hexdigest(),
             "license_compliance": "NVIDIA-NIM-EULA-VERIFIED"
         }
     ]
@@ -227,16 +228,23 @@ RAG_LENSES = [
 ]
 
 _RESPONSE_CACHE = {}
-_EXECUTOR = ThreadPoolExecutor(max_workers=8)
+_EXECUTOR = ThreadPoolExecutor(max_workers=6)
+_AVAILABLE_MODELS_CACHE: Optional[Set[str]] = None
 
 
 # =====================================================================
 # 2A. LIGHTWEIGHT BANDIT MODEL ROUTER & PERSISTENT CALIBRATION STATE
 # =====================================================================
 class ModelBanditRouter:
-    def __init__(self, state_path: str = "data/model_bandit_scores.json"):
+    def __init__(
+        self,
+        state_path: str = "data/model_bandit_scores.json",
+        quarantine_path: str = "data/model_quarantine.json"
+    ):
         self.state_path = state_path
+        self.quarantine_path = quarantine_path
         self.scores: Dict[str, float] = {}
+        self.quarantine: Dict[str, float] = {}
         self._load()
 
     def _load(self) -> None:
@@ -248,21 +256,57 @@ class ModelBanditRouter:
                     self.scores = {str(k): float(v) for k, v in data.items()}
             except Exception:
                 self.scores = {}
+        if os.path.exists(self.quarantine_path):
+            try:
+                with open(self.quarantine_path, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if isinstance(data, dict):
+                    now = time.time()
+                    self.quarantine = {
+                        str(k): float(v) for k, v in data.items() if float(v) > now
+                    }
+            except Exception:
+                self.quarantine = {}
 
     def _save(self) -> None:
         try:
             _atomic_write_json(self.state_path, self.scores)
+            _atomic_write_json(self.quarantine_path, self.quarantine)
         except Exception:
             pass
 
-    def record(self, model_id: str, reward: float) -> None:
+    def quarantine_model(self, model_id: str, ttl_sec: int = MODEL_QUARANTINE_TTL_SEC) -> None:
+        self.quarantine[model_id] = time.time() + ttl_sec
+        self.scores[model_id] = -10.0
+        self._save()
+
+    def is_quarantined(self, model_id: str) -> bool:
+        exp = self.quarantine.get(model_id)
+        if exp is None:
+            return False
+        if exp <= time.time():
+            del self.quarantine[model_id]
+            self._save()
+            return False
+        return True
+
+    def record(self, model_id: str, reward: float, err_text: str = "") -> None:
+        if re.search(r"\b(404|410)\b", err_text):
+            self.quarantine_model(model_id)
+            return
         current = self.scores.get(model_id, 0.0)
         self.scores[model_id] = round(max(-10.0, min(25.0, current + reward)), 3)
         self._save()
 
     def rank_models(self, models: List[str]) -> List[str]:
-        indexed = {m: idx for idx, m in enumerate(models)}
-        return sorted(models, key=lambda m: (-self.scores.get(m, 0.0), indexed[m]))
+        active = [m for m in models if not self.is_quarantined(m)]
+        pool = active if active else list(models)
+        if _AVAILABLE_MODELS_CACHE:
+            catalog_matched = [m for m in pool if m in _AVAILABLE_MODELS_CACHE]
+            if catalog_matched:
+                pool = catalog_matched
+        indexed = {m: idx for idx, m in enumerate(pool)}
+        return sorted(pool, key=lambda m: (-self.scores.get(m, 0.0), indexed[m]))
 
 
 class SweepCalibrationState:
@@ -322,6 +366,23 @@ class SweepCalibrationState:
 
 BANDIT_ROUTER = ModelBanditRouter()
 CALIBRATION_STATE = SweepCalibrationState()
+
+
+def preflight_nim_models(nim_client: OpenAI) -> Set[str]:
+    global _AVAILABLE_MODELS_CACHE
+    if _AVAILABLE_MODELS_CACHE is not None:
+        return _AVAILABLE_MODELS_CACHE
+    available: Set[str] = set()
+    try:
+        resp = nim_client.models.list()
+        for item in getattr(resp, "data", []) or []:
+            model_id = getattr(item, "id", None)
+            if model_id:
+                available.add(str(model_id))
+    except Exception as err:
+        print(f"[WARN] NIM /v1/models preflight skipped: {str(err)}")
+    _AVAILABLE_MODELS_CACHE = available
+    return available
 
 
 # =====================================================================
@@ -456,14 +517,24 @@ class EphemeralGemmaRAGIndex:
         for ch in chunks:
             self.add_chunk(ch)
 
+    @staticmethod
+    def _chunk_byte_size(chunk: Dict[str, Any]) -> int:
+        serializable = dict(chunk)
+        tags = serializable.get("tags")
+        if isinstance(tags, (set, tuple)):
+            serializable["tags"] = sorted(str(t) for t in tags)
+        return len(json.dumps(serializable, default=str).encode("utf-8"))
+
     def add_chunk(self, chunk: Dict[str, Any]) -> None:
-        encoded_len = len(json.dumps(chunk).encode("utf-8"))
+        encoded_len = self._chunk_byte_size(chunk)
         weight = float(chunk.get("weight", 1.0))
         while self._chunks and (self._total_bytes + encoded_len > self.max_bytes):
             evict_idx = min(range(len(self._chunks)), key=lambda i: float(self._chunks[i].get("weight", 1.0)))
             evicted = self._chunks.pop(evict_idx)
-            self._total_bytes = max(0, self._total_bytes - len(json.dumps(evicted).encode("utf-8")))
+            self._total_bytes = max(0, self._total_bytes - self._chunk_byte_size(evicted))
         entry = dict(chunk)
+        raw_tags = entry.get("tags") or set()
+        entry["tags"] = raw_tags if isinstance(raw_tags, set) else set(raw_tags)
         entry["weight"] = weight
         self._chunks.append(entry)
         self._total_bytes += encoded_len
@@ -546,10 +617,10 @@ def run_ephemeral_gemma_rag(
     """
 
     gemma_pool = BANDIT_ROUTER.rank_models([
-        "nvidia/gemma-2-9b-instruct",
-        "nvidia/gemma-2-27b-instruct",
         "nvidia/nemotron-3.5-lightning-30b-a3b",
-        "qwen/qwen4-35b-a3b"
+        "nvidia/gemma-2-9b-instruct",
+        "qwen/qwen4-35b-a3b",
+        "minimaxai/minimax-m3.1-flash"
     ])
 
     for model_id in gemma_pool:
@@ -573,8 +644,9 @@ def run_ephemeral_gemma_rag(
                 BANDIT_ROUTER.record(model_id, 1.0)
                 return parsed
         except Exception as err:
-            BANDIT_ROUTER.record(model_id, -1.0)
-            print(f"[WARN] Ephemeral Gemma RAG ({instance_id} / {model_id}): {str(err)}")
+            err_msg = str(err)
+            BANDIT_ROUTER.record(model_id, -1.0, err_text=err_msg)
+            print(f"[WARN] Ephemeral Gemma RAG ({instance_id} / {model_id}): {err_msg}")
     return {}
 
 
@@ -683,10 +755,12 @@ def build_wp_post_from_audit(audit_data: Dict[str, Any], status: str = "draft") 
 
 def get_nim_client():
     api_key = os.environ.get("NVIDIA_API_KEY") or os.environ.get("GROQ_API_KEY") or ""
+    timeout_sec = _safe_float(os.getenv("NVIDIA_NIM_TIMEOUT", "22.0"), 22.0)
     return OpenAI(
         base_url=os.getenv("NVIDIA_NIM_BASE_URL", "https://integrate.api.nvidia.com/v1"),
         api_key=api_key or "missing-key",
-        timeout=45.0
+        timeout=timeout_sec,
+        max_retries=1
     )
 
 
@@ -725,8 +799,8 @@ def repair_json_with_codegemma(broken_text: str, nim_client: Optional[OpenAI] = 
             if match:
                 BANDIT_ROUTER.record(model_id, 0.5)
                 return json.loads(match.group(0))
-        except Exception:
-            BANDIT_ROUTER.record(model_id, -0.5)
+        except Exception as err:
+            BANDIT_ROUTER.record(model_id, -0.5, err_text=str(err))
             continue
     raise ValueError("Unable to parse or repair JSON payload.")
 
@@ -841,7 +915,6 @@ def _fallback_sweep_and_math(node_name, bottlenecks_count, protocols_count, fric
         b_val = round(max(1.0, (bottlenecks_count / max(1, protocols_count)) * (1.0 + f_mean / 150.0) * 10.0), 4)
         c_val = round(max(1.0, sum(friction_freqs) * (1.0 + f_mean / 240.0)), 4)
 
-        # Last-resort fallback only when LLM sweep models cannot return SHI/TTI
         shi_ugpe = round(max(0.0, min(100.0, (s_omega / NODES_BASE) * (PHI_EINSTEIN / PHI_NEWTON) * 100.0)), 2)
         tti_ugpe = round(max(0.0, min(100.0, shi_ugpe * (1.0 - min(0.04, drift_tot * (0.08 + cal_step["alpha_eff"]))))), 2)
         delta_val = round(abs(shi_ugpe - tti_ugpe), 2)
@@ -1008,7 +1081,6 @@ def execute_model_sweep_and_math(
             pattern_hits = max(1, int(_safe_float(parsed.get("pattern_occurrences"), fallback["pattern_occurrences"])))
             humanity_successes = max(0, min(pattern_hits, int(_safe_float(parsed.get("humanity_successes"), fallback["humanity_successes"]))))
 
-            # LLM-derived SHI & TTI (no Python formula override)
             raw_shi = parsed.get("shi_ugpe") if parsed.get("shi_ugpe") is not None else parsed.get("shi")
             raw_tti = parsed.get("tti_ugpe") if parsed.get("tti_ugpe") is not None else parsed.get("tti")
             shi_ugpe = round(_safe_float(raw_shi, fallback["shi_ugpe"]), 2)
@@ -1065,8 +1137,9 @@ def execute_model_sweep_and_math(
             BANDIT_ROUTER.record(model_name, -2.0)
             raise
         except Exception as err:
-            BANDIT_ROUTER.record(model_name, -1.0)
-            print(f"[WARN] Sweep/math model ({model_name}): {str(err)}")
+            err_msg = str(err)
+            BANDIT_ROUTER.record(model_name, -1.0, err_text=err_msg)
+            print(f"[WARN] Sweep/math model ({model_name}): {err_msg}")
 
     assert fallback["delta"] < D_CRIT, f"LDOW Boundary Breach: Delta={fallback['delta']} >= {D_CRIT}"
     return fallback
@@ -1083,6 +1156,7 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
     ratio = round(b / p, 4)
     node_id = resolve_geo_node()
     client_to_use = nim_client or get_nim_client()
+    preflight_nim_models(client_to_use)
 
     state = execute_model_sweep_and_math(
         client_to_use,
@@ -1211,8 +1285,9 @@ def run_epoch_analysis(nim_client, node, calculated_metrics, rag_index: Optional
                 BANDIT_ROUTER.record(model_id, 1.0)
                 return parsed
         except Exception as err:
-            BANDIT_ROUTER.record(model_id, -1.0)
-            print(f"[WARN] Epoch model ({model_id}): {str(err)}")
+            err_msg = str(err)
+            BANDIT_ROUTER.record(model_id, -1.0, err_text=err_msg)
+            print(f"[WARN] Epoch model ({model_id}): {err_msg}")
     return {}
 
 
@@ -1295,8 +1370,9 @@ def run_end_user_narratives(nim_client, node, calculated_metrics, rag_index: Opt
                 BANDIT_ROUTER.record(model_id, 1.0)
                 return [parsed]
         except Exception as err:
-            BANDIT_ROUTER.record(model_id, -1.0)
-            print(f"[WARN] Narrative model ({model_id}): {str(err)}")
+            err_msg = str(err)
+            BANDIT_ROUTER.record(model_id, -1.0, err_text=err_msg)
+            print(f"[WARN] Narrative model ({model_id}): {err_msg}")
     return []
 
 
@@ -1367,8 +1443,9 @@ def select_dynamic_prophetic_anchor(nim_client, node_name, calculated_metrics, e
                     "source_model": model_id
                 }
         except Exception as err:
-            BANDIT_ROUTER.record(model_id, -1.0)
-            print(f"[WARN] Scripture NIM model ({model_id}): {str(err)}")
+            err_msg = str(err)
+            BANDIT_ROUTER.record(model_id, -1.0, err_text=err_msg)
+            print(f"[WARN] Scripture NIM model ({model_id}): {err_msg}")
 
     raise RuntimeError("All NIM models failed to generate a dynamic scripture selection.")
 
@@ -1478,10 +1555,11 @@ async def _run_pipeline_async(node, session_id, bottlenecks_count, protocols_cou
                 _EXECUTOR,
                 lambda: run_epoch_analysis(nim_client, node, calculated_metrics, rag_index=ephemeral_rag)
             )
+            ranked_narrative_models = BANDIT_ROUTER.rank_models(NARRATIVE_NIM_MODELS)
             rag_futures = [
                 loop.run_in_executor(
                     _EXECUTOR,
-                    lambda m=BANDIT_ROUTER.rank_models(NARRATIVE_NIM_MODELS)[idx % len(NARRATIVE_NIM_MODELS)], l=lens_name, d=lens_directive: query_rag_instance(
+                    lambda m=ranked_narrative_models[idx % len(ranked_narrative_models)], l=lens_name, d=lens_directive: query_rag_instance(
                         nim_client, m, l, d, node, calculated_metrics, rag_index=ephemeral_rag
                     )
                 )
