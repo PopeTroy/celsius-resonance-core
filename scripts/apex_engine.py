@@ -1,10 +1,7 @@
 import os
 import json
 import datetime
-from groq import Groq
 from openai import OpenAI
-
-client = Groq(api_key=os.environ.get("GROQ_API_KEY"))
 
 # NVIDIA NIM Microservices client & 33° Nemotron endpoints
 NIM_BASE_URL = os.getenv("NVIDIA_NIM_BASE_URL", "https://integrate.api.nvidia.com/v1")
@@ -87,11 +84,13 @@ def execute_scan():
     
     system_msg = "You are the UESP Apex Engine. You perform live systemic audits. Never use static figures; calculate everything dynamically based on the input node."
 
-    # 33° Nemotron NIM microservices primary calculation with Groq fallback
+    # 33° Nemotron NIM microservices calculation
     data = _nemotron_33_audit(prompt, system_msg)
     if data is None:
-        completion = client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
+        if nim_client is None:
+            raise RuntimeError("NVIDIA_API_KEY is missing and Groq fallback has been removed.")
+        completion = nim_client.chat.completions.create(
+            model=NEMOTRON_33_MODELS[0],
             messages=[
                 {"role": "system", "content": system_msg},
                 {"role": "user", "content": prompt}
@@ -99,6 +98,7 @@ def execute_scan():
             response_format={"type": "json_object"}
         )
         data = json.loads(completion.choices[0].message.content)
+        data["nim_model"] = NEMOTRON_33_MODELS[0]
         data["nim_endpoints"] = NIM_ENDPOINTS
 
     data['timestamp'] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
