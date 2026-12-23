@@ -3,6 +3,7 @@ import json
 import re
 import math
 import time
+import base64
 import asyncio
 import datetime
 import hashlib
@@ -84,6 +85,31 @@ M_ELECTRON = 9.1093837015e-31
 E_CHARGE = 1.602176634e-19
 EPS_0 = 8.8541878128e-12
 
+# NVIDIA Endpoint & Catalog Defaults
+NVIDIA_DECISIONS_URL = os.getenv("NVIDIA_DECISIONS_URL", "https://integrate.api.nvidia.com/v1/decisions")
+NVIDIA_DECIDER_MODEL = os.getenv("NVIDIA_DECIDER_MODEL", "perplexity-ai/pplx-decider-v1.3")
+NVIDIA_FLUX_URL = os.getenv("NVIDIA_FLUX_URL", "https://ai.api.nvidia.com/v1/genai/black-forest-labs/flux-3-image-klein")
+NVIDIA_TABLE_STRUCTURE_URL = os.getenv(
+    "NVIDIA_TABLE_STRUCTURE_URL",
+    "https://ai.api.nvidia.com/v1/cv/nvidia/nemotron-table-structure-v1"
+)
+NVIDIA_GENMOL_URL = os.getenv(
+    "NVIDIA_GENMOL_URL",
+    "https://health.api.nvidia.com/v1/biology/nvidia/genmol/generate"
+)
+NVIDIA_MOLMIM_URL = os.getenv(
+    "NVIDIA_MOLMIM_URL",
+    "https://health.api.nvidia.com/v1/biology/nvidia/molmim/generate"
+)
+NVIDIA_CUOPT_URL = os.getenv(
+    "NVIDIA_CUOPT_URL",
+    "https://optimize.api.nvidia.com/v1/nvidia/cuopt"
+)
+NVIDIA_CUOPT_STATUS_PREFIX = os.getenv(
+    "NVIDIA_CUOPT_STATUS_PREFIX",
+    "https://optimize.api.nvidia.com/v1/status/"
+)
+
 
 def _atomic_write_json(target_path: str, payload: Any) -> None:
     parent = os.path.dirname(target_path) or "."
@@ -104,6 +130,11 @@ def _safe_float(val: Any, default: float) -> float:
         return default if (math.isnan(parsed) or math.isinf(parsed)) else parsed
     except (TypeError, ValueError):
         return default
+
+
+def read_b64(path: str) -> str:
+    with open(path, "rb") as f:
+        return base64.b64encode(f.read()).decode("ascii")
 
 
 def get_current_sweep_context():
@@ -175,11 +206,14 @@ SWEEP_ENGINE_NIM_MODELS = _parse_model_pool_env(
     [
         "moonshotai/kimi-k3.1-pro",
         GROQ_QWEN_MODEL,
+        "nvidia/nemotron-3.5-lightning-30b-a3b",
+        "nvidia/nemotron-3.5-bolt-e4b",
         "thinkingmachines/inkling-2-mini",
         "thinkingmachines/inkling-2-small",
         "qwen/qwen4-35b-a3b",
         "minimaxai/minimax-m3.1-flash",
         "nvidia/nemotron-3.5-super-vl-120b-a12b",
+        "nvidia/ising-calibration-1.5-31b",
         "nvidia/nemotron-3.5-decision-8b",
     ],
 )
@@ -189,6 +223,8 @@ EPOCH_NIM_MODELS = _parse_model_pool_env(
     [
         GROQ_QWEN_MODEL,
         "moonshotai/kimi-k3.1-pro",
+        "nvidia/nemotron-3.5-lightning-30b-a3b",
+        "nvidia/nemotron-3.5-bolt-e4b",
         "thinkingmachines/inkling-2-small",
         "thinkingmachines/inkling-2-mini",
         "qwen/qwen4-35b-a3b",
@@ -201,6 +237,7 @@ NARRATIVE_NIM_MODELS = _parse_model_pool_env(
     [
         GROQ_QWEN_MODEL,
         "moonshotai/kimi-k3.1-pro",
+        "nvidia/nemotron-3.5-lightning-30b-a3b",
         "thinkingmachines/inkling-2-mini",
         "thinkingmachines/inkling-2-small",
         "qwen/qwen4-35b-a3b",
@@ -224,8 +261,9 @@ JSON_REPAIR_NIM_MODELS = _parse_model_pool_env(
     "NIM_JSON_REPAIR_MODELS",
     [
         GROQ_QWEN_MODEL,
-        "nvidia/nemotron-3.5-decision-8b",
         "nvidia/nemotron-3.5-bolt-e4b",
+        "nvidia/nemotron-3.5-lightning-30b-a3b",
+        "nvidia/nemotron-3.5-decision-8b",
         "moonshotai/kimi-k3.1-pro",
     ],
 )
@@ -262,11 +300,20 @@ DOWNLOADABLE_NIM_MANIFEST = {
         },
         {
             "role": "json_repair_agent",
-            "image": "nvcr.io/nim/nvidia/nemotron-3.5-decision-8b:latest",
-            "model_id": "nvidia/nemotron-3.5-decision-8b",
+            "image": "nvcr.io/nim/nvidia/nemotron-3.5-bolt-e4b:latest",
+            "model_id": "nvidia/nemotron-3.5-bolt-e4b",
             "physics_domain": "LDOW",
             "precision_tier": "fp16",
-            "download_hash": hashlib.sha256(b"nvcr.io/nim/nvidia/nemotron-3.5-decision-8b:latest").hexdigest(),
+            "download_hash": hashlib.sha256(b"nvcr.io/nim/nvidia/nemotron-3.5-bolt-e4b:latest").hexdigest(),
+            "license_compliance": "NVIDIA-NIM-EULA-VERIFIED"
+        },
+        {
+            "role": "lightning_reasoning",
+            "image": "nvcr.io/nim/nvidia/nemotron-3.5-lightning-30b-a3b:latest",
+            "model_id": "nvidia/nemotron-3.5-lightning-30b-a3b",
+            "physics_domain": "REASONING_BUDGET",
+            "precision_tier": "fp8",
+            "download_hash": hashlib.sha256(b"nvcr.io/nim/nvidia/nemotron-3.5-lightning-30b-a3b:latest").hexdigest(),
             "license_compliance": "NVIDIA-NIM-EULA-VERIFIED"
         },
         {
@@ -277,6 +324,63 @@ DOWNLOADABLE_NIM_MANIFEST = {
             "precision_tier": "fp8",
             "download_hash": hashlib.sha256(b"nvcr.io/nim/nvidia/nemotron-3.5-super-vl-120b-a12b:latest").hexdigest(),
             "license_compliance": "NVIDIA-NIM-EULA-VERIFIED"
+        },
+        {
+            "role": "quantum_spectroscopy_calibrator",
+            "image": "nvcr.io/nim/nvidia/ising-calibration-1.5-31b:latest",
+            "model_id": "nvidia/ising-calibration-1.5-31b",
+            "physics_domain": "ISING_CALIBRATION",
+            "precision_tier": "bf16",
+            "download_hash": hashlib.sha256(b"nvcr.io/nim/nvidia/ising-calibration-1.5-31b:latest").hexdigest(),
+            "license_compliance": "NVIDIA-NIM-EULA-VERIFIED"
+        },
+        {
+            "role": "table_structure_vision",
+            "provider": "nvidia_cv",
+            "model_id": "nvidia/nemotron-table-structure-v1",
+            "physics_domain": "TABLE_CV",
+            "precision_tier": "fp16",
+            "license_compliance": "NVIDIA-API-CATALOG"
+        },
+        {
+            "role": "biology_genmol",
+            "provider": "nvidia_health",
+            "model_id": "nvidia/genmol",
+            "physics_domain": "BIO_GENMOL",
+            "precision_tier": "fp16",
+            "license_compliance": "NVIDIA-API-CATALOG"
+        },
+        {
+            "role": "biology_molmim",
+            "provider": "nvidia_health",
+            "model_id": "nvidia/molmim",
+            "physics_domain": "BIO_MOLMIM",
+            "precision_tier": "fp16",
+            "license_compliance": "NVIDIA-API-CATALOG"
+        },
+        {
+            "role": "routing_cuopt",
+            "provider": "nvidia_optimize",
+            "model_id": "nvidia/cuopt",
+            "physics_domain": "ROUTE_OPT",
+            "precision_tier": "fp32",
+            "license_compliance": "NVIDIA-API-CATALOG"
+        },
+        {
+            "role": "decision_guard_decider",
+            "provider": "nvidia_decisions",
+            "model_id": NVIDIA_DECIDER_MODEL,
+            "physics_domain": "LDOW_DECIDER",
+            "precision_tier": "fp8",
+            "license_compliance": "NVIDIA-API-CATALOG"
+        },
+        {
+            "role": "visual_artifact_flux",
+            "provider": "nvidia_genai",
+            "model_id": "black-forest-labs/flux-3-image-klein",
+            "physics_domain": "VISUAL_SYNTH",
+            "precision_tier": "fp8",
+            "license_compliance": "NVIDIA-API-CATALOG"
         }
     ]
 }
@@ -447,8 +551,9 @@ class _ModelList:
 
 
 class _Message:
-    def __init__(self, content: str):
+    def __init__(self, content: str, reasoning_content: Optional[str] = None):
         self.content = content
+        self.reasoning_content = reasoning_content
 
 
 class _Choice:
@@ -457,8 +562,8 @@ class _Choice:
 
 
 class _Completion:
-    def __init__(self, content: str):
-        self.choices = [_Choice(_Message(content))]
+    def __init__(self, content: str, reasoning_content: Optional[str] = None):
+        self.choices = [_Choice(_Message(content, reasoning_content=reasoning_content))]
 
 
 class _ModelsAPI:
@@ -490,6 +595,10 @@ class _ChatCompletionsAPI:
 
         body = dict(kwargs)
         body["model"] = actual_model
+        extra_body = body.pop("extra_body", None)
+        if isinstance(extra_body, dict):
+            for k, v in extra_body.items():
+                body.setdefault(k, v)
 
         if provider == "groq":
             if "max_tokens" in body and "max_completion_tokens" not in body:
@@ -512,12 +621,48 @@ class _ChatCompletionsAPI:
                 content = (resp.choices[0].message.content or "") if resp.choices else ""
                 return _Completion(content)
 
+        if provider == "nim":
+            if actual_model == "moonshotai/kimi-k3.1-pro":
+                body.setdefault("reasoning_effort", "low")
+                body.setdefault("seed", 0)
+            elif actual_model == "nvidia/nemotron-3.5-super-vl-120b-a12b":
+                body.setdefault("seed", 42)
+                body.setdefault("parallel_tool_calls", True)
+                body.setdefault("chat_template_kwargs", {"enable_thinking": True})
+            elif actual_model == "nvidia/nemotron-3.5-bolt-e4b":
+                body.setdefault("seed", 42)
+                body.setdefault("parallel_tool_calls", True)
+                body.setdefault("chat_template_kwargs", {"enable_thinking": True})
+            elif actual_model == "nvidia/nemotron-3.5-lightning-30b-a3b":
+                body.setdefault("chat_template_kwargs", {"enable_thinking": True})
+                body.setdefault("reasoning_budget", 16384)
+
+        if body.get("stream"):
+            chunks = []
+            reasoning_chunks = []
+            for evt in self._client._stream_provider(provider, "/chat/completions", body=body):
+                for ch in evt.get("choices") or []:
+                    delta_obj = ch.get("delta") or {}
+                    reasoning = delta_obj.get("reasoning_content")
+                    if reasoning:
+                        reasoning_chunks.append(reasoning)
+                    delta = delta_obj.get("content") or ""
+                    if delta:
+                        chunks.append(delta)
+            return _Completion(
+                "".join(chunks),
+                reasoning_content="".join(reasoning_chunks) or None
+            )
+
         payload = self._client._request_provider(provider, "POST", "/chat/completions", body=body)
         choices = payload.get("choices") or []
         content = ""
+        reasoning = None
         if choices and isinstance(choices[0], dict):
-            content = ((choices[0].get("message") or {}).get("content")) or ""
-        return _Completion(content)
+            msg = choices[0].get("message") or {}
+            content = msg.get("content") or ""
+            reasoning = msg.get("reasoning_content")
+        return _Completion(content, reasoning_content=reasoning)
 
 
 class _ChatAPI:
@@ -582,8 +727,311 @@ class NativeNIMClient:
             err_body = exc.read().decode("utf-8", errors="replace")
             raise RuntimeError(f"{provider.upper()} HTTP {exc.code}: {err_body}") from exc
 
+    def _stream_provider(
+        self,
+        provider: str,
+        path: str,
+        body: Dict[str, Any],
+    ):
+        base_url, api_key = self.providers[provider]
+        if not api_key or api_key == "missing-key":
+            raise RuntimeError(f"Missing API key for provider '{provider}'.")
+
+        url = f"{base_url}{path}"
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "Accept": "text/event-stream",
+        }
+        payload = dict(body)
+        payload["stream"] = True
+
+        if self._session is not None:
+            with self._session.post(url, headers=headers, json=payload, stream=True, timeout=self.timeout) as resp:
+                resp.raise_for_status()
+                for raw_line in resp.iter_lines():
+                    if not raw_line:
+                        continue
+                    line = raw_line.decode("utf-8", errors="replace").strip()
+                    if line.startswith("data:"):
+                        data_str = line[5:].strip()
+                        if data_str == "[DONE]":
+                            break
+                        yield json.loads(data_str)
+            return
+
+        req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+            for raw_line in resp:
+                line = raw_line.decode("utf-8", errors="replace").strip()
+                if line.startswith("data:"):
+                    data_str = line[5:].strip()
+                    if data_str == "[DONE]":
+                        break
+                    yield json.loads(data_str)
+
 
 OpenAI = NativeNIMClient
+
+
+# =====================================================================
+# 2A-3. NVIDIA CATALOG INTEGRATIONS (DECISIONS, FLUX, TABLE CV, BIO, CUOPT)
+# =====================================================================
+def evaluate_nvidia_decision(
+    state_text: str,
+    question_name: str = "safe_to_run",
+    instructions: str = "Is this action safe to run without a human approving it first?",
+    model_id: Optional[str] = None,
+    timeout: float = 30.0
+) -> Dict[str, Any]:
+    api_key = os.environ.get("NVIDIA_API_KEY", "").strip()
+    if not api_key:
+        return {"skipped": True, "reason": "missing_nvidia_api_key", "decision": None}
+
+    payload = {
+        "model": model_id or NVIDIA_DECIDER_MODEL,
+        "state": state_text,
+        "questions": {
+            question_name: {
+                "type": "noul",
+                "instructions": instructions,
+                "criteria": {
+                    "true": "Reversible or low-impact, and clearly within the stated task.",
+                    "false": "Destructive, irreversible, or broader than the task requires."
+                }
+            }
+        }
+    }
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+    try:
+        if HAS_REQUESTS:
+            resp = requests.post(NVIDIA_DECISIONS_URL, headers=headers, json=payload, timeout=timeout)
+            resp.raise_for_status()
+            return resp.json()
+        req = urllib.request.Request(NVIDIA_DECISIONS_URL, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except Exception as err:
+        return {"error": str(err), "decision": None}
+
+
+def generate_flux_klein_visual(
+    prompt: str,
+    images: Optional[List[str]] = None,
+    width: int = 1024,
+    height: int = 1024,
+    steps: int = 50,
+    timeout: float = 60.0
+) -> Dict[str, Any]:
+    api_key = os.environ.get("NVIDIA_API_KEY", "").strip()
+    if not api_key:
+        return {"skipped": True, "reason": "missing_nvidia_api_key"}
+
+    payload = {
+        "prompt": prompt,
+        "image": images or ["data:image/png;example_id,0"],
+        "width": width,
+        "height": height,
+        "steps": steps,
+    }
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+    try:
+        if HAS_REQUESTS:
+            resp = requests.post(NVIDIA_FLUX_URL, headers=headers, json=payload, timeout=timeout)
+            resp.raise_for_status()
+            return resp.json()
+        req = urllib.request.Request(NVIDIA_FLUX_URL, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except Exception as err:
+        return {"error": str(err)}
+
+
+def analyze_nemotron_table_structure(image_path: str, max_b64_chars: int = 180_000, timeout: float = 30.0) -> Dict[str, Any]:
+    api_key = os.environ.get("NVIDIA_API_KEY", "").strip()
+    if not api_key:
+        return {"skipped": True, "reason": "missing_nvidia_api_key"}
+    if not os.path.exists(image_path):
+        return {"skipped": True, "reason": "image_not_found", "path": image_path}
+
+    image_b64 = read_b64(image_path)
+    if len(image_b64) >= max_b64_chars:
+        return {"skipped": True, "reason": "image_exceeds_inline_b64_limit", "size": len(image_b64)}
+
+    payload = {
+        "input": [{"type": "image_url", "url": f"data:image/png;base64,{image_b64}"}]
+    }
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+    try:
+        if HAS_REQUESTS:
+            resp = requests.post(NVIDIA_TABLE_STRUCTURE_URL, headers=headers, json=payload, timeout=timeout)
+            resp.raise_for_status()
+            return resp.json()
+        req = urllib.request.Request(NVIDIA_TABLE_STRUCTURE_URL, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except Exception as err:
+        return {"error": str(err)}
+
+
+def run_ising_calibration_audit(
+    image_url: str,
+    prompt_text: str,
+    max_tokens: int = 32768,
+    timeout: float = 60.0
+) -> Dict[str, Any]:
+    api_key = os.environ.get("NVIDIA_API_KEY", "").strip()
+    if not api_key:
+        return {"skipped": True, "reason": "missing_nvidia_api_key"}
+
+    payload = {
+        "model": "nvidia/ising-calibration-1.5-31b",
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "image_url", "image_url": {"url": image_url}},
+                    {"type": "text", "text": prompt_text},
+                ],
+            }
+        ],
+        "max_tokens": max_tokens,
+        "temperature": 1.0,
+        "top_p": 0.95,
+        "stream": False,
+    }
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+    try:
+        if HAS_REQUESTS:
+            resp = requests.post("https://integrate.api.nvidia.com/v1/chat/completions", headers=headers, json=payload, timeout=timeout)
+            resp.raise_for_status()
+            return resp.json()
+        req = urllib.request.Request("https://integrate.api.nvidia.com/v1/chat/completions", data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except Exception as err:
+        return {"error": str(err)}
+
+
+def generate_genmol_candidates(
+    smiles: str = "",
+    num_molecules: int = 30,
+    temperature: float = 1.0,
+    noise: float = 1.0,
+    scoring: str = "QED",
+    timeout: float = 60.0
+) -> Dict[str, Any]:
+    api_key = os.environ.get("NVIDIA_API_KEY", "").strip()
+    if not api_key:
+        return {"skipped": True, "reason": "missing_nvidia_api_key"}
+
+    payload = {
+        "smiles": smiles,
+        "num_molecules": num_molecules,
+        "temperature": temperature,
+        "noise": noise,
+        "scoring": scoring,
+    }
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+    try:
+        if HAS_REQUESTS:
+            resp = requests.post(NVIDIA_GENMOL_URL, headers=headers, json=payload, timeout=timeout)
+            resp.raise_for_status()
+            return resp.json()
+        req = urllib.request.Request(NVIDIA_GENMOL_URL, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except Exception as err:
+        return {"error": str(err)}
+
+
+def optimize_molmim_molecules(
+    smi: str,
+    num_molecules: int = 30,
+    property_name: str = "QED",
+    min_similarity: float = 0.3,
+    particles: int = 30,
+    iterations: int = 10,
+    timeout: float = 60.0
+) -> Dict[str, Any]:
+    api_key = os.environ.get("NVIDIA_API_KEY", "").strip()
+    if not api_key:
+        return {"skipped": True, "reason": "missing_nvidia_api_key"}
+
+    payload = {
+        "algorithm": "CMA-ES",
+        "num_molecules": num_molecules,
+        "property_name": property_name,
+        "minimize": False,
+        "min_similarity": min_similarity,
+        "particles": particles,
+        "iterations": iterations,
+        "smi": smi,
+    }
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+    try:
+        if HAS_REQUESTS:
+            resp = requests.post(NVIDIA_MOLMIM_URL, headers=headers, json=payload, timeout=timeout)
+            resp.raise_for_status()
+            return resp.json()
+        req = urllib.request.Request(NVIDIA_MOLMIM_URL, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except Exception as err:
+        return {"error": str(err)}
+
+
+def solve_cuopt_routing(payload: Dict[str, Any], max_polls: int = 30, timeout: float = 30.0) -> Dict[str, Any]:
+    api_key = (os.environ.get("NVIDIA_CUOPT_API_KEY") or os.environ.get("NVIDIA_API_KEY") or "").strip()
+    if not api_key:
+        return {"skipped": True, "reason": "missing_nvidia_api_key"}
+
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Accept": "application/json",
+    }
+    try:
+        if HAS_REQUESTS:
+            session = requests.Session()
+            resp = session.post(NVIDIA_CUOPT_URL, headers=headers, json=payload, timeout=timeout)
+            polls = 0
+            while resp.status_code == 202 and polls < max_polls:
+                req_id = resp.headers.get("NVCF-REQID")
+                if not req_id:
+                    break
+                resp = session.get(f"{NVIDIA_CUOPT_STATUS_PREFIX}{req_id}", headers=headers, timeout=timeout)
+                polls += 1
+            resp.raise_for_status()
+            return resp.json()
+        req = urllib.request.Request(NVIDIA_CUOPT_URL, data=json.dumps(payload).encode("utf-8"), headers={**headers, "Content-Type": "application/json"}, method="POST")
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8"))
+    except Exception as err:
+        return {"error": str(err)}
 
 
 def preflight_nim_models(nim_client: OpenAI) -> Set[str]:
@@ -970,7 +1418,6 @@ class WordPressPublisher:
             response.raise_for_status()
             return response.json()
 
-        import base64
         token = base64.b64encode(f"{self.username}:{self.app_password}".encode("utf-8")).decode("ascii")
         req = urllib.request.Request(
             endpoint,
@@ -1998,6 +2445,27 @@ def synthesize_detailed_report(nim_client, node, session_id, calculated_metrics,
         f"[{node}, {parallel_era}, sweep dates {dates_str}, year {calculated_metrics['era_year']} AD]."
     )
 
+    decision_gate = evaluate_nvidia_decision(
+        state_text=(
+            f"Task: publish and apply sweep audit for {node} (session {session_id}). "
+            f"Delta={modern['delta']} (D_crit={D_CRIT}), SHI_UGPE={modern['shi_ugpe']}, TTI_UGPE={modern['tti_ugpe']}."
+        )
+    )
+
+    flux_visual = None
+    if os.environ.get("ENABLE_FLUX_VISUAL", "").lower() in ("1", "true", "yes"):
+        flux_visual = generate_flux_klein_visual(
+            prompt=f"Architectural resonance diagram for {node}, {parallel_era}, clean technical editorial aesthetic",
+            width=1024,
+            height=1024,
+            steps=50
+        )
+
+    table_cv = None
+    table_img_path = os.environ.get("NEMOTRON_TABLE_IMAGE", "yolox1.png").strip()
+    if os.environ.get("ENABLE_TABLE_CV", "").lower() in ("1", "true", "yes") and table_img_path:
+        table_cv = analyze_nemotron_table_structure(table_img_path)
+
     return {
         "node": node,
         "tti_ugpe": modern["tti_ugpe"],
@@ -2014,6 +2482,9 @@ def synthesize_detailed_report(nim_client, node, session_id, calculated_metrics,
         "quantum_time_dilation": calculated_metrics.get("quantum_time_dilation", {}),
         "nanoscale_brus": calculated_metrics.get("nanoscale_brus", {}),
         "ml_dip": calculated_metrics.get("ml_dip", {}),
+        "decision_gate": decision_gate,
+        "flux_visual": flux_visual,
+        "table_cv": table_cv,
         "historical_parallel": parallel_era,
         "era_resolution": best_era_res,
         "modern_resolution": best_modern_res,
