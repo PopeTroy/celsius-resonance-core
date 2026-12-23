@@ -1,19 +1,19 @@
 {
-  "node": "South Africa ",
-  "tti_ugpe": 83.04,
-  "shi_ugpe": 85.3,
-  "tti": 83.04,
-  "tgi": 83.04,
-  "shi": 85.3,
-  "delta": 2.26,
+  "node": "Singapore ",
+  "tti_ugpe": 83.05,
+  "shi_ugpe": 85.32,
+  "tti": 83.05,
+  "tgi": 83.05,
+  "shi": 85.32,
+  "delta": 2.27,
   "sweep_dates": [
     "528 AD",
-    "861 AD",
-    "1369 AD",
-    "1741 AD",
+    "869 AD",
+    "1352 AD",
+    "1769 AD",
     "2026 AD"
   ],
-  "parallel_era": "Institutional Continuity and Friction Adaptation (528 AD - 2026 AD)",
+  "parallel_era": "Recurring Structural Adaptation & Succession (528 AD - 2026 AD)",
   "bucket_sweeps": [
     {
       "bucket_id": "bucket_1",
@@ -22,7 +22,7 @@
       "end_year": 1000,
       "model": "fallback_bucket",
       "key_events": [
-        "Structural progression for South Africa  across 528 AD - 1000 AD"
+        "Structural progression for Singapore  across 528 AD - 1000 AD"
       ],
       "anchor": "1000 AD inflection",
       "commonality_hint": "Institutional continuity and friction adaptation"
@@ -34,7 +34,7 @@
       "end_year": 1500,
       "model": "fallback_bucket",
       "key_events": [
-        "Structural progression for South Africa  across 1000 AD - 1500 AD"
+        "Structural progression for Singapore  across 1000 AD - 1500 AD"
       ],
       "anchor": "1500 AD inflection",
       "commonality_hint": "Institutional continuity and friction adaptation"
@@ -44,15 +44,12 @@
       "window": "1500 AD - 1800 AD",
       "start_year": 1500,
       "end_year": 1800,
-      "model": "thinkingmachines/inkling-2-mini",
+      "model": "fallback_bucket",
       "key_events": [
-        "1652: Dutch East India Company establishes the Cape of Good Hope refreshment station at Table Bay, anchoring European settlement in southern Africa.",
-        "17th-18th centuries: Khoikhoi/San (Khoisan) and later Xhosa/Tswana/Sotho polities face frontier pressure, displacement, and resistance as settler farming expands inland.",
-        "18th century: drought, disease, and labor/land competition intensify conflict between settlers, indigenous peoples, and colonial authorities.",
-        "1795: British forces capture the Cape during the Napoleonic Wars, beginning British occupation of the region."
+        "Structural progression for Singapore  across 1500 AD - 1800 AD"
       ],
-      "anchor": "1652 VOC founding of the Cape of Good Hope",
-      "commonality_hint": "European-frontier expansion over indigenous land and labor, with shifting colonial sovereignty (Portuguese/Dutch/British) and recurring indigenous resistance and displacement."
+      "anchor": "1800 AD inflection",
+      "commonality_hint": "Institutional continuity and friction adaptation"
     },
     {
       "bucket_id": "bucket_4",
@@ -61,7 +58,7 @@
       "end_year": 1950,
       "model": "fallback_bucket",
       "key_events": [
-        "Structural progression for South Africa  across 1800 AD - 1950 AD"
+        "Structural progression for Singapore  across 1800 AD - 1950 AD"
       ],
       "anchor": "1950 AD inflection",
       "commonality_hint": "Institutional continuity and friction adaptation"
@@ -73,32 +70,32 @@
       "end_year": 2026,
       "model": "fallback_bucket",
       "key_events": [
-        "Structural progression for South Africa  across 1950 AD - 2026 AD"
+        "Structural progression for Singapore  across 1950 AD - 2026 AD"
       ],
       "anchor": "2026 AD inflection",
       "commonality_hint": "Institutional continuity and friction adaptation"
     }
   ],
   "sweep_npftbc": {
-    "N": 108166.58,
+    "N": 113736.92,
     "N_base": 144000.0,
-    "P": 18.2293,
-    "F": 1868.79,
-    "T": 51.6904,
-    "B": 10.3103,
-    "C": 1192.4138,
-    "S_Omega": 106174.54,
-    "Drift_tot": 0.3133,
-    "timeline_occupations_count": 7,
+    "P": 17.5821,
+    "F": 1674.63,
+    "T": 72.7781,
+    "B": 11.1243,
+    "C": 1492.2774,
+    "S_Omega": 106190.443,
+    "Drift_tot": 0.3139,
+    "timeline_occupations_count": 8,
     "pattern_occurrences": 10,
     "humanity_successes": 9
   },
   "calibration": {
-    "epoch_accumulator": 70.792773,
-    "whole_epochs_stepped": 70,
-    "fractional_remainder": 0.79277336,
-    "tick_increment": 11.785374,
-    "alpha_eff": 0.004704
+    "epoch_accumulator": 82.579913,
+    "whole_epochs_stepped": 82,
+    "fractional_remainder": 0.57991253,
+    "tick_increment": 11.787139,
+    "alpha_eff": 0.004713
   },
   "quantum_time_dilation": {
     "ratio_label": "1:6000",
@@ -108,44 +105,44 @@
     "dilated_quantum_years": 0.249667,
     "reference_cycles": 2157120,
     "quantum_clock_cycles": 359.52,
-    "phase_offset": 0.00016427
+    "phase_offset": 4.396e-05
   },
   "nanoscale_brus": {
     "radii_nm": [
       2.0,
-      3.75,
-      5.25,
-      5.75,
-      7.75
+      3.5,
+      4.75,
+      6.5,
+      7.5
     ],
     "brus_delta_eg_ev": [
-      0.8231,
-      0.207,
-      0.0937,
-      0.0749,
+      0.8107,
+      0.235,
+      0.1142,
+      0.0509,
       0.0339
     ],
-    "mean_radius_nm": 4.9,
-    "mean_brus_ev": 0.2465,
-    "brus_spread_ev": 0.7892,
-    "dielectric_eps_r": 11.8,
-    "nano_coherence": 0.8583
+    "mean_radius_nm": 4.85,
+    "mean_brus_ev": 0.2489,
+    "brus_spread_ev": 0.7768,
+    "dielectric_eps_r": 10.6,
+    "nano_coherence": 0.8597
   },
   "ml_dip": {
-    "dip_attenuation": 0.5413,
-    "drift_ml_dip": 0.3133,
-    "s_omega_ml_dip": 106174.54,
+    "dip_attenuation": 0.5448,
+    "drift_ml_dip": 0.3139,
+    "s_omega_ml_dip": 106190.443,
     "pattern_hits": 10,
     "humanity_successes": 9
   },
-  "historical_parallel": "Institutional Continuity and Friction Adaptation (528 AD - 2026 AD)",
-  "era_resolution": "Tracing 528 AD, 861 AD, 1369 AD, 1741 AD, 2026 AD across Sweep 528 AD - 2026 AD within Institutional Continuity and Friction Adaptation (528 AD - 2026 AD) at 1:6000 quantum clock time dilation (359.52 quantum cycles) shows this pattern appeared 10 times with 9 humanity successes (90.0%), shaping conditions for South Africa .",
-  "modern_resolution": "South Africa shows high institutional continuity (TTI_UGPE/TGI 83.04) with SHI_UGPE 85.3, a +2.26 Delta, and Guardrail 6.66: institutions persist, but friction remains, especially from 1500-1800 frontier expansion, indigenous displacement, and shifting colonial sovereignty. The 528 AD-2026 AD sweep supports continuity plus adaptation, not erasure of resistance or colonial legacy; modern policy should convert continuity into inclusive, accountable governance.",
+  "historical_parallel": "Recurring Structural Adaptation & Succession (528 AD - 2026 AD)",
+  "era_resolution": "Tracing 528 AD, 869 AD, 1352 AD, 1769 AD, 2026 AD across Sweep 528 AD - 2026 AD within Recurring Structural Adaptation & Succession (528 AD - 2026 AD) at 1:6000 quantum clock time dilation (359.52 quantum cycles) shows this pattern appeared 10 times with 9 humanity successes (90.0%), shaping conditions for Singapore .",
+  "modern_resolution": "Singapore's 528 AD-2026 AD sweep shows one recurring pattern across all buckets: institutional continuity under friction, with adaptation and succession rather than rupture. In 2026 AD this is the current state, not a new era: TTI_UGPE 83.05 and TGI 83.05 are high and aligned, SHI_UGPE 85.32 is higher by Delta 2.27, and the gap remains inside the 6.66 guardrail.",
   "biblical_tie": {
     "verse": "Psalm 90:1-2",
-    "context": "Psalm 90:1-2: \"Lord, thou hast been our dwelling place in all generations.\" \u2014 Deterministic anchor for South Africa across Institutional Continuity and Friction Adaptation (528 AD - 2026 AD). [South Africa, Institutional Continuity and Friction Adaptation (528 AD - 2026 AD), sweep dates 528 AD, 861 AD, 1369 AD, 1741 AD, 2026 AD, year 2026 AD]."
+    "context": "Psalm 90:1-2: \"Lord, thou hast been our dwelling place in all generations.\" \u2014 Deterministic anchor for Singapore across Recurring Structural Adaptation & Succession (528 AD - 2026 AD). [Singapore, Recurring Structural Adaptation & Succession (528 AD - 2026 AD), sweep dates 528 AD, 869 AD, 1352 AD, 1769 AD, 2026 AD, year 2026 AD]."
   },
-  "protocol": "1) Map and protect indigenous land, labor, and community claims; 2) set measurable land-reform, reconciliation, and anti-displacement targets; 3) strengthen anti-corruption, service delivery, and local governance; 4) fund education, health, housing, and infrastructure; 5) involve affected communities in decisions and record resistance/displacement history; 6) monitor TTI_UGPE, TGI, SHI_UGPE, Delta, and Guardrail annually and trigger review when Delta or friction rises; 7) align 2026 AD policy with continuity, equity, and friction reduction rather than repeating frontier-era displacement.",
-  "session_id": "UESP_1798015301179",
-  "timestamp": "2026-12-23 09:12:22"
+  "protocol": "For Singapore: keep the 528/869/1352/1769/2026 AD sweep as a standing continuity check; preserve institutional continuity while explicitly adapting to friction; track TTI_UGPE, TGI, SHI_UGPE, Delta and guardrail each cycle; review governance/succession and adaptation playbooks when Delta approaches the 6.66 guardrail or when TTI/TGI and SHI diverge beyond the current 2.27 pattern; document each era's adaptation as evidence for the next succession rather than treating it as a one-off reset.",
+  "session_id": "UESP_1798017223558",
+  "timestamp": "2026-12-23 09:36:11"
 }

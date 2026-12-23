@@ -9,12 +9,20 @@
   "models": [
     {
       "role": "sweep_and_epoch_primary",
-      "image": "nvcr.io/nim/thinkingmachines/inkling-2-mini:latest",
-      "model_id": "thinkingmachines/inkling-2-mini",
+      "image": "nvcr.io/nim/moonshotai/kimi-k3.1-pro:latest",
+      "model_id": "moonshotai/kimi-k3.1-pro",
       "physics_domain": "UGPE",
       "precision_tier": "fp8",
-      "download_hash": "2a923260bdfe4659246636768a67728d58bd0ce6e23ff2453399c9da562d34c9",
-      "license_compliance": "NVIDIA-NIM-EULA-VERIFIED"
+      "download_hash": "18c2b5c776a320140ff22dacf4eadd38bcddf1870a966a04cbd02641f5f128cd",
+      "license_compliance": "NVIDIA-OPEN-MODEL-AGREEMENT"
+    },
+    {
+      "role": "groq_qwen_fast_lane",
+      "provider": "groq",
+      "model_id": "groq:qwen/qwen3.8-27b",
+      "physics_domain": "EPOCH_RAG",
+      "precision_tier": "fp16",
+      "license_compliance": "GROQ-API-ENV"
     },
     {
       "role": "narrative_and_scripture_primary",
