@@ -19,7 +19,14 @@ except ImportError:
     HAS_REQUESTS = False
 
 from pydantic import BaseModel, Field
-from openai import OpenAI
+
+# Safe Groq SDK import with native HTTP fallback (replaces OpenAI SDK)
+try:
+    from groq import Groq as _GroqSDK
+    HAS_GROQ_SDK = True
+except ImportError:
+    _GroqSDK = None
+    HAS_GROQ_SDK = False
 
 # Safe NumPy import with pure Python fallback
 try:
@@ -151,7 +158,7 @@ STABILIZING_PROFILES = [
 ]
 
 # =====================================================================
-# 2. NIM MODEL POOLS (FAST / ACTIVE NIM FAMILIES)
+# 2. NIM MODEL POOLS (FAST / ACTIVE NIM FAMILIES + GROQ QWEN 3.8 27B)
 # =====================================================================
 def _parse_model_pool_env(env_key: str, default_models: List[str]) -> List[str]:
     raw = os.environ.get(env_key, "").strip()
@@ -161,9 +168,13 @@ def _parse_model_pool_env(env_key: str, default_models: List[str]) -> List[str]:
     return parsed if parsed else list(default_models)
 
 
+GROQ_QWEN_MODEL = os.environ.get("GROQ_QWEN_MODEL", "groq:qwen/qwen3.8-27b").strip() or "groq:qwen/qwen3.8-27b"
+
 SWEEP_ENGINE_NIM_MODELS = _parse_model_pool_env(
     "NIM_SWEEP_MODELS",
     [
+        "moonshotai/kimi-k3.1-pro",
+        GROQ_QWEN_MODEL,
         "thinkingmachines/inkling-2-mini",
         "thinkingmachines/inkling-2-small",
         "qwen/qwen4-35b-a3b",
@@ -176,6 +187,8 @@ SWEEP_ENGINE_NIM_MODELS = _parse_model_pool_env(
 EPOCH_NIM_MODELS = _parse_model_pool_env(
     "NIM_EPOCH_MODELS",
     [
+        GROQ_QWEN_MODEL,
+        "moonshotai/kimi-k3.1-pro",
         "thinkingmachines/inkling-2-small",
         "thinkingmachines/inkling-2-mini",
         "qwen/qwen4-35b-a3b",
@@ -186,6 +199,8 @@ EPOCH_NIM_MODELS = _parse_model_pool_env(
 NARRATIVE_NIM_MODELS = _parse_model_pool_env(
     "NIM_NARRATIVE_MODELS",
     [
+        GROQ_QWEN_MODEL,
+        "moonshotai/kimi-k3.1-pro",
         "thinkingmachines/inkling-2-mini",
         "thinkingmachines/inkling-2-small",
         "qwen/qwen4-35b-a3b",
@@ -196,6 +211,8 @@ NARRATIVE_NIM_MODELS = _parse_model_pool_env(
 SCRIPTURE_NIM_MODELS = _parse_model_pool_env(
     "NIM_SCRIPTURE_MODELS",
     [
+        "moonshotai/kimi-k3.1-pro",
+        GROQ_QWEN_MODEL,
         "thinkingmachines/inkling-2-mini",
         "qwen/qwen4-35b-a3b",
         "nvidia/nemotron-3.5-super-vl-120b-a12b",
@@ -206,9 +223,10 @@ SCRIPTURE_NIM_MODELS = _parse_model_pool_env(
 JSON_REPAIR_NIM_MODELS = _parse_model_pool_env(
     "NIM_JSON_REPAIR_MODELS",
     [
+        GROQ_QWEN_MODEL,
         "nvidia/nemotron-3.5-decision-8b",
         "nvidia/nemotron-3.5-bolt-e4b",
-        "thinkingmachines/inkling-2-small",
+        "moonshotai/kimi-k3.1-pro",
     ],
 )
 
@@ -218,12 +236,20 @@ DOWNLOADABLE_NIM_MANIFEST = {
     "models": [
         {
             "role": "sweep_and_epoch_primary",
-            "image": "nvcr.io/nim/thinkingmachines/inkling-2-mini:latest",
-            "model_id": "thinkingmachines/inkling-2-mini",
+            "image": "nvcr.io/nim/moonshotai/kimi-k3.1-pro:latest",
+            "model_id": "moonshotai/kimi-k3.1-pro",
             "physics_domain": "UGPE",
             "precision_tier": "fp8",
-            "download_hash": hashlib.sha256(b"nvcr.io/nim/thinkingmachines/inkling-2-mini:latest").hexdigest(),
-            "license_compliance": "NVIDIA-NIM-EULA-VERIFIED"
+            "download_hash": hashlib.sha256(b"nvcr.io/nim/moonshotai/kimi-k3.1-pro:latest").hexdigest(),
+            "license_compliance": "NVIDIA-OPEN-MODEL-AGREEMENT"
+        },
+        {
+            "role": "groq_qwen_fast_lane",
+            "provider": "groq",
+            "model_id": GROQ_QWEN_MODEL,
+            "physics_domain": "EPOCH_RAG",
+            "precision_tier": "fp16",
+            "license_compliance": "GROQ-API-ENV"
         },
         {
             "role": "narrative_and_scripture_primary",
@@ -335,10 +361,13 @@ class ModelBanditRouter:
         self._save()
 
     def rank_models(self, models: List[str]) -> List[str]:
-        active = [m for m in models if not self.is_quarantined(m)]
-        pool = active if active else list(models)
+        has_groq_key = bool(os.environ.get("GROQ_API_KEY", "").strip())
+        filtered = [m for m in models if not (m.startswith("groq:") and not has_groq_key)]
+        base_pool = filtered if filtered else list(models)
+        active = [m for m in base_pool if not self.is_quarantined(m)]
+        pool = active if active else base_pool
         if _AVAILABLE_MODELS_CACHE:
-            catalog_matched = [m for m in pool if m in _AVAILABLE_MODELS_CACHE]
+            catalog_matched = [m for m in pool if m.startswith("groq:") or m in _AVAILABLE_MODELS_CACHE]
             if catalog_matched:
                 pool = catalog_matched
         indexed = {m: idx for idx, m in enumerate(pool)}
@@ -404,6 +433,159 @@ BANDIT_ROUTER = ModelBanditRouter()
 CALIBRATION_STATE = SweepCalibrationState()
 
 
+# =====================================================================
+# 2A-2. NATIVE NIM + GROQ CLIENT (OPEN-AI SDK COMPATIBLE INTERFACE)
+# =====================================================================
+class _ModelItem:
+    def __init__(self, model_id: str):
+        self.id = model_id
+
+
+class _ModelList:
+    def __init__(self, data: List[_ModelItem]):
+        self.data = data
+
+
+class _Message:
+    def __init__(self, content: str):
+        self.content = content
+
+
+class _Choice:
+    def __init__(self, message: _Message):
+        self.message = message
+
+
+class _Completion:
+    def __init__(self, content: str):
+        self.choices = [_Choice(_Message(content))]
+
+
+class _ModelsAPI:
+    def __init__(self, client: "NativeNIMClient"):
+        self._client = client
+
+    def list(self) -> _ModelList:
+        payload = self._client._request_provider("nim", "GET", "/models")
+        items = [
+            _ModelItem(str(entry["id"]))
+            for entry in (payload.get("data") or [])
+            if isinstance(entry, dict) and entry.get("id")
+        ]
+        return _ModelList(items)
+
+
+class _ChatCompletionsAPI:
+    def __init__(self, client: "NativeNIMClient"):
+        self._client = client
+
+    def create(self, **kwargs) -> _Completion:
+        raw_model = str(kwargs.get("model", ""))
+        if raw_model.startswith("groq:"):
+            provider = "groq"
+            actual_model = raw_model.split(":", 1)[1]
+        else:
+            provider = "nim"
+            actual_model = raw_model
+
+        body = dict(kwargs)
+        body["model"] = actual_model
+
+        if provider == "groq":
+            if "max_tokens" in body and "max_completion_tokens" not in body:
+                body["max_completion_tokens"] = body.pop("max_tokens")
+            body.setdefault("reasoning_effort", "default")
+            if HAS_GROQ_SDK and self._client._groq_sdk is not None:
+                sdk_kwargs = {
+                    k: v for k, v in body.items()
+                    if k not in ("response_format",)
+                }
+                if body.get("stream"):
+                    chunks = []
+                    stream_resp = self._client._groq_sdk.chat.completions.create(**sdk_kwargs)
+                    for ch in stream_resp:
+                        delta = (getattr(getattr(ch.choices[0], "delta", None), "content", None) or "") if ch.choices else ""
+                        if delta:
+                            chunks.append(delta)
+                    return _Completion("".join(chunks))
+                resp = self._client._groq_sdk.chat.completions.create(**{**sdk_kwargs, "stream": False})
+                content = (resp.choices[0].message.content or "") if resp.choices else ""
+                return _Completion(content)
+
+        payload = self._client._request_provider(provider, "POST", "/chat/completions", body=body)
+        choices = payload.get("choices") or []
+        content = ""
+        if choices and isinstance(choices[0], dict):
+            content = ((choices[0].get("message") or {}).get("content")) or ""
+        return _Completion(content)
+
+
+class _ChatAPI:
+    def __init__(self, client: "NativeNIMClient"):
+        self.completions = _ChatCompletionsAPI(client)
+
+
+class NativeNIMClient:
+    def __init__(
+        self,
+        nim_base_url: str,
+        nim_api_key: str,
+        groq_base_url: str = "https://api.groq.com/openai/v1",
+        groq_api_key: str = "",
+        timeout: float = 28.0,
+    ):
+        self.providers = {
+            "nim": (nim_base_url.rstrip("/"), nim_api_key),
+            "groq": (groq_base_url.rstrip("/"), groq_api_key),
+        }
+        self.timeout = timeout
+        self.models = _ModelsAPI(self)
+        self.chat = _ChatAPI(self)
+        self._session = requests.Session() if HAS_REQUESTS else None
+        self._groq_sdk = _GroqSDK(api_key=groq_api_key) if (HAS_GROQ_SDK and groq_api_key) else None
+
+    def _request_provider(
+        self,
+        provider: str,
+        method: str,
+        path: str,
+        body: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        base_url, api_key = self.providers[provider]
+        if not api_key or api_key == "missing-key":
+            raise RuntimeError(f"Missing API key for provider '{provider}'.")
+
+        url = f"{base_url}{path}"
+        headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        }
+
+        if self._session is not None:
+            resp = self._session.request(
+                method,
+                url,
+                headers=headers,
+                json=body,
+                timeout=self.timeout,
+            )
+            resp.raise_for_status()
+            return resp.json()
+
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        req = urllib.request.Request(url, data=data, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            err_body = exc.read().decode("utf-8", errors="replace")
+            raise RuntimeError(f"{provider.upper()} HTTP {exc.code}: {err_body}") from exc
+
+
+OpenAI = NativeNIMClient
+
+
 def preflight_nim_models(nim_client: OpenAI) -> Set[str]:
     global _AVAILABLE_MODELS_CACHE
     if _AVAILABLE_MODELS_CACHE is not None:
@@ -437,7 +619,7 @@ def _chat_completion_with_guard(
         "top_p": top_p,
         "max_tokens": max_tokens,
     }
-    if json_mode:
+    if json_mode and not str(model_id).startswith("groq:"):
         kwargs["response_format"] = {"type": "json_object"}
 
     last_err: Optional[Exception] = None
@@ -703,6 +885,7 @@ def run_ephemeral_gemma_rag(
     """
 
     gemma_pool = BANDIT_ROUTER.rank_models([
+        GROQ_QWEN_MODEL,
         "thinkingmachines/inkling-2-small",
         "thinkingmachines/inkling-2-mini",
         "qwen/qwen4-35b-a3b",
@@ -843,13 +1026,15 @@ def build_wp_post_from_audit(audit_data: Dict[str, Any], status: str = "draft") 
 
 
 def get_nim_client():
-    api_key = os.environ.get("NVIDIA_API_KEY") or os.environ.get("GROQ_API_KEY") or ""
+    api_key = os.environ.get("NVIDIA_API_KEY") or ""
+    groq_key = os.environ.get("GROQ_API_KEY") or ""
     timeout_sec = _safe_float(os.getenv("NVIDIA_NIM_TIMEOUT", "28.0"), 28.0)
-    return OpenAI(
-        base_url=os.getenv("NVIDIA_NIM_BASE_URL", "https://integrate.api.nvidia.com/v1"),
-        api_key=api_key or "missing-key",
+    return NativeNIMClient(
+        nim_base_url=os.getenv("NVIDIA_NIM_BASE_URL", "https://integrate.api.nvidia.com/v1"),
+        nim_api_key=api_key or "missing-key",
+        groq_base_url=os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1"),
+        groq_api_key=groq_key,
         timeout=timeout_sec,
-        max_retries=1
     )
 
 
