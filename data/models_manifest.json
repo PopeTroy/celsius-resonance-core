@@ -35,11 +35,20 @@
     },
     {
       "role": "json_repair_agent",
-      "image": "nvcr.io/nim/nvidia/nemotron-3.5-decision-8b:latest",
-      "model_id": "nvidia/nemotron-3.5-decision-8b",
+      "image": "nvcr.io/nim/nvidia/nemotron-3.5-bolt-e4b:latest",
+      "model_id": "nvidia/nemotron-3.5-bolt-e4b",
       "physics_domain": "LDOW",
       "precision_tier": "fp16",
-      "download_hash": "70b93b6986d9fdfe20572ab6ff0e758832181181c41965302ad3c25133f74baf",
+      "download_hash": "4436b9009a83aef829262b7b32c735badcffd04128300332119cc96b1ad6305f",
+      "license_compliance": "NVIDIA-NIM-EULA-VERIFIED"
+    },
+    {
+      "role": "lightning_reasoning",
+      "image": "nvcr.io/nim/nvidia/nemotron-3.5-lightning-30b-a3b:latest",
+      "model_id": "nvidia/nemotron-3.5-lightning-30b-a3b",
+      "physics_domain": "REASONING_BUDGET",
+      "precision_tier": "fp8",
+      "download_hash": "d628f4d2330ed01301ca55a0b44af5c9bbbb14b11da8119d5ade43929cee90b7",
       "license_compliance": "NVIDIA-NIM-EULA-VERIFIED"
     },
     {
@@ -50,6 +59,63 @@
       "precision_tier": "fp8",
       "download_hash": "f7ab4e28ddc1c9c73df143a6934b8686067fff52b0d569ca840be7eddfcee582",
       "license_compliance": "NVIDIA-NIM-EULA-VERIFIED"
+    },
+    {
+      "role": "quantum_spectroscopy_calibrator",
+      "image": "nvcr.io/nim/nvidia/ising-calibration-1.5-31b:latest",
+      "model_id": "nvidia/ising-calibration-1.5-31b",
+      "physics_domain": "ISING_CALIBRATION",
+      "precision_tier": "bf16",
+      "download_hash": "70b60c5cfbb7bf1229da878802b25490e2358a4400e7965eee69fe0779cc0cd9",
+      "license_compliance": "NVIDIA-NIM-EULA-VERIFIED"
+    },
+    {
+      "role": "table_structure_vision",
+      "provider": "nvidia_cv",
+      "model_id": "nvidia/nemotron-table-structure-v1",
+      "physics_domain": "TABLE_CV",
+      "precision_tier": "fp16",
+      "license_compliance": "NVIDIA-API-CATALOG"
+    },
+    {
+      "role": "biology_genmol",
+      "provider": "nvidia_health",
+      "model_id": "nvidia/genmol",
+      "physics_domain": "BIO_GENMOL",
+      "precision_tier": "fp16",
+      "license_compliance": "NVIDIA-API-CATALOG"
+    },
+    {
+      "role": "biology_molmim",
+      "provider": "nvidia_health",
+      "model_id": "nvidia/molmim",
+      "physics_domain": "BIO_MOLMIM",
+      "precision_tier": "fp16",
+      "license_compliance": "NVIDIA-API-CATALOG"
+    },
+    {
+      "role": "routing_cuopt",
+      "provider": "nvidia_optimize",
+      "model_id": "nvidia/cuopt",
+      "physics_domain": "ROUTE_OPT",
+      "precision_tier": "fp32",
+      "license_compliance": "NVIDIA-API-CATALOG"
+    },
+    {
+      "role": "decision_guard_decider",
+      "provider": "nvidia_decisions",
+      "model_id": "perplexity-ai/pplx-decider-v1.3",
+      "physics_domain": "LDOW_DECIDER",
+      "precision_tier": "fp8",
+      "license_compliance": "NVIDIA-API-CATALOG"
+    },
+    {
+      "role": "visual_artifact_flux",
+      "provider": "nvidia_genai",
+      "model_id": "black-forest-labs/flux-3-image-klein",
+      "physics_domain": "VISUAL_SYNTH",
+      "precision_tier": "fp8",
+      "license_compliance": "NVIDIA-API-CATALOG"
     }
   ]
 }

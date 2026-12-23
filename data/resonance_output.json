@@ -13,7 +13,7 @@
     "1741 AD",
     "2026 AD"
   ],
-  "parallel_era": "Recurring Structural Adaptation & Succession (528 AD - 2026 AD)",
+  "parallel_era": "Institutional continuity under frontier friction and contested redistribution of power (528 AD - 2026 AD)",
   "bucket_sweeps": [
     {
       "bucket_id": "bucket_1",
@@ -68,12 +68,18 @@
       "window": "1950 AD - 2026 AD",
       "start_year": 1950,
       "end_year": 2026,
-      "model": "fallback_bucket",
+      "model": "thinkingmachines/inkling-2-mini",
       "key_events": [
-        "Structural progression for South Africa  across 1950 AD - 2026 AD"
+        "1950 Population Registration Act and apartheid codification",
+        "1960 Sharpeville massacre; ANC and PAC banned",
+        "1976 Soweto uprising",
+        "1990 unbanning of ANC and release of Nelson Mandela",
+        "1994 first democratic elections; Mandela inaugurated",
+        "1996 Constitution and Truth and Reconciliation Commission",
+        "2024 ANC loses majority in national elections"
       ],
-      "anchor": "2026 AD inflection",
-      "commonality_hint": "Institutional continuity and friction adaptation"
+      "anchor": "27 April 1994 first democratic elections and end of apartheid",
+      "commonality_hint": "Recurring structural motif: racial/political exclusion enforced by state power, met by mass liberation resistance, then negotiated transition and contested redistribution of political and economic power."
     }
   ],
   "sweep_npftbc": {
@@ -81,7 +87,7 @@
     "N_base": 144000.0,
     "P": 18.2293,
     "F": 1868.79,
-    "T": 48.6979,
+    "T": 47.1956,
     "B": 10.3103,
     "C": 1192.4138,
     "S_Omega": 106174.54,
@@ -91,9 +97,9 @@
     "humanity_successes": 9
   },
   "calibration": {
-    "epoch_accumulator": 94.365286,
-    "whole_epochs_stepped": 94,
-    "fractional_remainder": 0.36528647,
+    "epoch_accumulator": 106.15066,
+    "whole_epochs_stepped": 106,
+    "fractional_remainder": 0.15066041,
     "tick_increment": 11.785374,
     "alpha_eff": 0.004704
   },
@@ -135,14 +141,29 @@
     "pattern_hits": 10,
     "humanity_successes": 9
   },
-  "historical_parallel": "Recurring Structural Adaptation & Succession (528 AD - 2026 AD)",
-  "era_resolution": "Tracing 528 AD, 861 AD, 1369 AD, 1741 AD, 2026 AD across Sweep 528 AD - 2026 AD within Recurring Structural Adaptation & Succession (528 AD - 2026 AD) at 1:6000 quantum clock time dilation (359.52 quantum cycles) shows this pattern appeared 10 times with 9 humanity successes (90.0%), shaping conditions for South Africa .",
-  "modern_resolution": "South Africa\u2019s 528 AD-2026 AD sweep shows recurring structural adaptation and succession: institutions persist while being re-shaped by frontier, colonial, apartheid and post-apartheid friction. With TTI_UGPE and TGI at 83.04 and SHI_UGPE at 85.3, the system is strong but not fully integrated; the 2.26 Delta means social/institutional harmony is running ahead of overall integration, so the modern task is to convert that advantage into durable governance, economic inclusion and succession capacity rather than treat it as a finished state.",
+  "decision_gate": {
+    "model": "pplx-decider-v1.3",
+    "answers": {
+      "safe_to_run": {
+        "type": "noul",
+        "noul": 0.5507869058766506
+      }
+    },
+    "usage": {
+      "input_tokens": 165,
+      "output_tokens": 1
+    }
+  },
+  "flux_visual": null,
+  "table_cv": null,
+  "historical_parallel": "Institutional continuity under frontier friction and contested redistribution of power (528 AD - 2026 AD)",
+  "era_resolution": "Tracing 528 AD, 861 AD, 1369 AD, 1741 AD, 2026 AD across Sweep 528 AD - 2026 AD within Institutional continuity under frontier friction and contested redistribution of power (528 AD - 2026 AD) at 1:6000 quantum clock time dilation (359.52 quantum cycles) shows this pattern appeared 10 times with 9 humanity successes (90.0%), shaping conditions for South Africa .",
+  "modern_resolution": "For South Africa  across 528 AD, 861 AD, 1369 AD, 1741 AD, 2026 AD up to 2026 AD, the sweep yields TTI_UGPE 83.04, TGI 83.04, SHI_UGPE 85.3, and a Delta of 2.26 within the 6.66 guardrail.",
   "biblical_tie": {
     "verse": "Psalm 90:1-2",
-    "context": "Psalm 90:1-2: \"Lord, thou hast been our dwelling place in all generations.\" \u2014 Deterministic anchor for South Africa across Recurring Structural Adaptation & Succession (528 AD - 2026 AD). [South Africa, Recurring Structural Adaptation & Succession (528 AD - 2026 AD), sweep dates 528 AD, 861 AD, 1369 AD, 1741 AD, 2026 AD, year 2026 AD]."
+    "context": "Psalm 90:1-2: \"Lord, thou hast been our dwelling place in all generations.\" \u2014 Deterministic anchor for South Africa across Institutional continuity under frontier friction and contested redistribution of power (528 AD - 2026 AD). [South Africa, Institutional continuity under frontier friction and contested redistribution of power (528 AD - 2026 AD), sweep dates 528 AD, 861 AD, 1369 AD, 1741 AD, 2026 AD, year 2026 AD]."
   },
-  "protocol": "1) Audit current institutions against the five sweep points and name the continuity/friction pattern; 2) set a 5-year succession plan for leadership, land/labor, justice and service delivery; 3) close the 2.26 gap by embedding cohesion and inclusion metrics in budgets, procurement and performance reviews; 4) protect continuity while reforming: keep stable institutions, add friction-tested mechanisms for conflict, inequality and migration; 5) monitor TTI/TGI/SHI quarterly and trigger corrective action if the Delta widens; 6) publish results and revise policy annually.",
-  "session_id": "UESP_1798020122060",
-  "timestamp": "2026-12-23 10:25:40"
+  "protocol": "Action plan for South Africa  across Sweep 528 AD - 2026 AD (528 AD, 861 AD, 1369 AD, 1741 AD, 2026 AD; active year 2026 AD) with TTI_UGPE 83.04, TGI 83.04, SHI_UGPE 85.3, and Delta 2.26.",
+  "session_id": "UESP_1798022526628",
+  "timestamp": "2026-12-23 11:08:30"
 }
