@@ -9,7 +9,7 @@ import hashlib
 import urllib.request
 import urllib.error
 from concurrent.futures import ThreadPoolExecutor
-from typing import List, Optional, Dict, Any, Set
+from typing import List, Optional, Dict, Any, Set, Tuple
 
 try:
     import requests
@@ -106,6 +106,17 @@ def get_current_sweep_context():
     return current_year, current_iso, f"Sweep {SWEEP_START_YEAR} AD - {current_year} AD"
 
 
+def get_era_buckets(current_year: int) -> List[Tuple[str, int, int]]:
+    end_yr = max(SWEEP_START_YEAR + 5, current_year)
+    return [
+        ("bucket_1", SWEEP_START_YEAR, 1000),
+        ("bucket_2", 1000, 1500),
+        ("bucket_3", 1500, 1800),
+        ("bucket_4", 1800, 1950),
+        ("bucket_5", 1950, end_yr),
+    ]
+
+
 def format_parallel_era_with_dates(era_title: str, dates: List[str], current_year: int) -> str:
     clean_title = re.sub(r"\s*\([^)]*\)\s*", " ", era_title or "").strip()
     if not clean_title:
@@ -142,40 +153,64 @@ STABILIZING_PROFILES = [
 # =====================================================================
 # 2. NIM MODEL POOLS (FAST / ACTIVE NIM FAMILIES)
 # =====================================================================
-SWEEP_ENGINE_NIM_MODELS = [
-    "nvidia/nemotron-3.5-lightning-30b-a3b",
-    "nvidia/nemotron-3.5-super-vl-120b-a12b",
-    "qwen/qwen4-35b-a3b",
-    "minimaxai/minimax-m3.1-flash",
-    "nvidia/gemma-2-9b-instruct"
-]
+def _parse_model_pool_env(env_key: str, default_models: List[str]) -> List[str]:
+    raw = os.environ.get(env_key, "").strip()
+    if not raw:
+        return list(default_models)
+    parsed = [m.strip() for m in raw.split(",") if m.strip()]
+    return parsed if parsed else list(default_models)
 
-EPOCH_NIM_MODELS = [
-    "nvidia/nemotron-3.5-lightning-30b-a3b",
-    "nvidia/gemma-2-9b-instruct",
-    "qwen/qwen4-35b-a3b",
-    "minimaxai/minimax-m3.1-flash"
-]
 
-NARRATIVE_NIM_MODELS = [
-    "nvidia/nemotron-3.5-lightning-30b-a3b",
-    "nvidia/gemma-2-9b-instruct",
-    "qwen/qwen4-35b-a3b",
-    "minimaxai/minimax-m3.1-flash"
-]
+SWEEP_ENGINE_NIM_MODELS = _parse_model_pool_env(
+    "NIM_SWEEP_MODELS",
+    [
+        "thinkingmachines/inkling-2-mini",
+        "thinkingmachines/inkling-2-small",
+        "qwen/qwen4-35b-a3b",
+        "minimaxai/minimax-m3.1-flash",
+        "nvidia/nemotron-3.5-super-vl-120b-a12b",
+        "nvidia/nemotron-3.5-decision-8b",
+    ],
+)
 
-SCRIPTURE_NIM_MODELS = [
-    "nvidia/nemotron-3.5-lightning-30b-a3b",
-    "nvidia/gemma-2-9b-instruct",
-    "qwen/qwen4-35b-a3b",
-    "nvidia/nemotron-3.5-super-vl-120b-a12b"
-]
+EPOCH_NIM_MODELS = _parse_model_pool_env(
+    "NIM_EPOCH_MODELS",
+    [
+        "thinkingmachines/inkling-2-small",
+        "thinkingmachines/inkling-2-mini",
+        "qwen/qwen4-35b-a3b",
+        "minimaxai/minimax-m3.1-flash",
+    ],
+)
 
-JSON_REPAIR_NIM_MODELS = [
-    "nvidia/codegemma-7b",
-    "nvidia/nemotron-3.5-lightning-30b-a3b",
-    "nvidia/gemma-2-9b-instruct"
-]
+NARRATIVE_NIM_MODELS = _parse_model_pool_env(
+    "NIM_NARRATIVE_MODELS",
+    [
+        "thinkingmachines/inkling-2-mini",
+        "thinkingmachines/inkling-2-small",
+        "qwen/qwen4-35b-a3b",
+        "minimaxai/minimax-m3.1-flash",
+    ],
+)
+
+SCRIPTURE_NIM_MODELS = _parse_model_pool_env(
+    "NIM_SCRIPTURE_MODELS",
+    [
+        "thinkingmachines/inkling-2-mini",
+        "qwen/qwen4-35b-a3b",
+        "nvidia/nemotron-3.5-super-vl-120b-a12b",
+        "minimaxai/minimax-m3.1-flash",
+    ],
+)
+
+JSON_REPAIR_NIM_MODELS = _parse_model_pool_env(
+    "NIM_JSON_REPAIR_MODELS",
+    [
+        "nvidia/nemotron-3.5-decision-8b",
+        "nvidia/nemotron-3.5-bolt-e4b",
+        "thinkingmachines/inkling-2-small",
+    ],
+)
 
 DOWNLOADABLE_NIM_MANIFEST = {
     "registry": "nvcr.io/nim",
@@ -183,29 +218,29 @@ DOWNLOADABLE_NIM_MANIFEST = {
     "models": [
         {
             "role": "sweep_and_epoch_primary",
-            "image": "nvcr.io/nim/nvidia/nemotron-3.5-lightning-30b-a3b:latest",
-            "model_id": "nvidia/nemotron-3.5-lightning-30b-a3b",
+            "image": "nvcr.io/nim/thinkingmachines/inkling-2-mini:latest",
+            "model_id": "thinkingmachines/inkling-2-mini",
             "physics_domain": "UGPE",
             "precision_tier": "fp8",
-            "download_hash": hashlib.sha256(b"nvcr.io/nim/nvidia/nemotron-3.5-lightning-30b-a3b:latest").hexdigest(),
+            "download_hash": hashlib.sha256(b"nvcr.io/nim/thinkingmachines/inkling-2-mini:latest").hexdigest(),
             "license_compliance": "NVIDIA-NIM-EULA-VERIFIED"
         },
         {
             "role": "narrative_and_scripture_primary",
-            "image": "nvcr.io/nim/google/gemma-2-9b-instruct:latest",
-            "model_id": "nvidia/gemma-2-9b-instruct",
+            "image": "nvcr.io/nim/thinkingmachines/inkling-2-small:latest",
+            "model_id": "thinkingmachines/inkling-2-small",
             "physics_domain": "RAG",
             "precision_tier": "bf16",
-            "download_hash": hashlib.sha256(b"nvcr.io/nim/google/gemma-2-9b-instruct:latest").hexdigest(),
+            "download_hash": hashlib.sha256(b"nvcr.io/nim/thinkingmachines/inkling-2-small:latest").hexdigest(),
             "license_compliance": "NVIDIA-NIM-EULA-VERIFIED"
         },
         {
             "role": "json_repair_agent",
-            "image": "nvcr.io/nim/google/codegemma-7b:latest",
-            "model_id": "nvidia/codegemma-7b",
+            "image": "nvcr.io/nim/nvidia/nemotron-3.5-decision-8b:latest",
+            "model_id": "nvidia/nemotron-3.5-decision-8b",
             "physics_domain": "LDOW",
             "precision_tier": "fp16",
-            "download_hash": hashlib.sha256(b"nvcr.io/nim/google/codegemma-7b:latest").hexdigest(),
+            "download_hash": hashlib.sha256(b"nvcr.io/nim/nvidia/nemotron-3.5-decision-8b:latest").hexdigest(),
             "license_compliance": "NVIDIA-NIM-EULA-VERIFIED"
         },
         {
@@ -222,14 +257,15 @@ DOWNLOADABLE_NIM_MANIFEST = {
 
 RAG_LENSES = [
     ("sweep_dates_rag", "Trace concrete dates and turning points along the 528 AD to current sweep for the subject and explain what each date shift means."),
-    ("parallel_era_rag", "Identify the parallel era and historical progression from 528 AD to current and connect it to the subject's current state."),
+    ("parallel_era_rag", "Identify the parallel era (the commonality across all 5 era buckets) from 528 AD to current and connect it to the subject's current state."),
     ("nanoscale_brus_rag", "Connect nano-scale Brus confinement shift, 1:6000 quantum clock time dilation, and ML-DIP sweep stability to the subject's structural trajectory."),
-    ("execution_steps_rag", "Provide concrete, actionable steps for the subject based on the 528 AD to current sweep and calculated TTI_UGPE, SHI_UGPE, and Delta.")
+    ("execution_steps_rag", "Provide concrete, actionable steps for the subject based on the 528 AD to current sweep and calculated TTI_UGPE/TGI, SHI_UGPE, and Delta.")
 ]
 
 _RESPONSE_CACHE = {}
-_EXECUTOR = ThreadPoolExecutor(max_workers=6)
+_EXECUTOR = ThreadPoolExecutor(max_workers=int(os.getenv("NIM_MAX_WORKERS", "4")))
 _AVAILABLE_MODELS_CACHE: Optional[Set[str]] = None
+_EPOCH_CONCURRENCY = int(os.getenv("EPOCH_MAX_CONCURRENCY", "2"))
 
 
 # =====================================================================
@@ -383,6 +419,52 @@ def preflight_nim_models(nim_client: OpenAI) -> Set[str]:
         print(f"[WARN] NIM /v1/models preflight skipped: {str(err)}")
     _AVAILABLE_MODELS_CACHE = available
     return available
+
+
+def _chat_completion_with_guard(
+    nim_client: OpenAI,
+    model_id: str,
+    messages: List[Dict[str, str]],
+    max_tokens: int = 900,
+    temperature: float = 0.0,
+    top_p: float = 0.01,
+    json_mode: bool = True
+):
+    kwargs: Dict[str, Any] = {
+        "model": model_id,
+        "messages": messages,
+        "temperature": temperature,
+        "top_p": top_p,
+        "max_tokens": max_tokens,
+    }
+    if json_mode:
+        kwargs["response_format"] = {"type": "json_object"}
+
+    last_err: Optional[Exception] = None
+    for attempt in range(2):
+        try:
+            resp = nim_client.chat.completions.create(**kwargs)
+            content = resp.choices[0].message.content if resp.choices else ""
+            if content and content.strip():
+                return resp
+            if json_mode:
+                # Retry once without strict json_object mode for reasoning/MoE models
+                retry_kwargs = dict(kwargs)
+                retry_kwargs.pop("response_format", None)
+                retry_kwargs["max_tokens"] = max(max_tokens, 1600)
+                resp2 = nim_client.chat.completions.create(**retry_kwargs)
+                content2 = resp2.choices[0].message.content if resp2.choices else ""
+                if content2 and content2.strip():
+                    return resp2
+            raise ValueError("Empty response text.")
+        except Exception as err:
+            last_err = err
+            msg = str(err)
+            if "429" in msg and attempt == 0:
+                time.sleep(1.5 + (hash(model_id) % 10) * 0.15)
+                continue
+            raise
+    raise last_err or ValueError("Completion failed.")
 
 
 # =====================================================================
@@ -547,18 +629,22 @@ class EphemeralGemmaRAGIndex:
         dilation = calculated_metrics.get("quantum_time_dilation", {})
         s_omega_w = float(npftbc.get("S_Omega", S_OMEGA_TELEMETRY))
         dates_str = ", ".join(calculated_metrics["sweep_dates"])
+        bucket_notes = "; ".join(
+            f"{b.get('window', '')}: {b.get('commonality_hint', b.get('anchor', ''))}"
+            for b in (calculated_metrics.get("bucket_sweeps") or [])
+        )
         chunks = [
             {
                 "id": "sweep_dates",
                 "weight": s_omega_w * 0.9,
-                "tags": {"dates", "sweep", "era", "history", "528", "year"},
-                "text": f"Node={node_name}; Range={calculated_metrics['sweep_range']}; Dates={dates_str}; ActiveYear={calculated_metrics['era_year']} AD; ParallelEra={calculated_metrics['parallel_era']}."
+                "tags": {"dates", "sweep", "era", "history", "528", "year", "bucket"},
+                "text": f"Node={node_name}; Range={calculated_metrics['sweep_range']}; Dates={dates_str}; ActiveYear={calculated_metrics['era_year']} AD; ParallelEraCommonality={calculated_metrics['parallel_era']}; Buckets=[{bucket_notes}]."
             },
             {
                 "id": "ugpe_indices",
                 "weight": s_omega_w,
-                "tags": {"tti", "shi", "delta", "indices", "resolution", "odds", "protocol"},
-                "text": f"TTI_UGPE={modern['tti_ugpe']}; SHI_UGPE={modern['shi_ugpe']}; Delta={modern['delta']}; Guardrail={D_CRIT}."
+                "tags": {"tti", "tgi", "shi", "delta", "indices", "resolution", "odds", "protocol"},
+                "text": f"TTI_UGPE={modern['tti_ugpe']}; TGI={modern.get('tgi', modern['tti_ugpe'])}; SHI_UGPE={modern['shi_ugpe']}; Delta={modern['delta']}; Guardrail={D_CRIT}."
             },
             {
                 "id": "brus_nanoscale",
@@ -605,28 +691,29 @@ def run_ephemeral_gemma_rag(
     Ephemeral RAG Instance: {instance_id}
     Ephemeral RAG Context: {ephemeral_context}
     Subject: "{node}"
-    Parallel Era: {calculated_metrics['parallel_era']}
+    Parallel Era (cross-bucket commonality): {calculated_metrics['parallel_era']}
     Sweep Dates: {dates_str}
     Directive: {lens_directive}
 
     Return strictly valid JSON:
     {{
-      "modern_resolution": "concise sweep and era reasoning for {node} using TTI_UGPE {modern['tti_ugpe']}, SHI_UGPE {modern['shi_ugpe']}, and Delta {modern['delta']}",
+      "modern_resolution": "concise sweep and era reasoning for {node} using TTI_UGPE {modern['tti_ugpe']}, TGI {modern.get('tgi', modern['tti_ugpe'])}, SHI_UGPE {modern['shi_ugpe']}, and Delta {modern['delta']}",
       "protocol": "concrete action steps for {node}"
     }}
     """
 
     gemma_pool = BANDIT_ROUTER.rank_models([
-        "nvidia/nemotron-3.5-lightning-30b-a3b",
-        "nvidia/gemma-2-9b-instruct",
+        "thinkingmachines/inkling-2-small",
+        "thinkingmachines/inkling-2-mini",
         "qwen/qwen4-35b-a3b",
         "minimaxai/minimax-m3.1-flash"
     ])
 
     for model_id in gemma_pool:
         try:
-            completion = nim_client.chat.completions.create(
-                model=model_id,
+            completion = _chat_completion_with_guard(
+                nim_client,
+                model_id=model_id,
                 messages=[
                     {
                         "role": "system",
@@ -634,10 +721,10 @@ def run_ephemeral_gemma_rag(
                     },
                     {"role": "user", "content": prompt}
                 ],
-                response_format={"type": "json_object"},
                 temperature=0.0,
                 top_p=0.01,
-                max_tokens=900
+                max_tokens=900,
+                json_mode=True
             )
             parsed = clean_and_parse_json(completion.choices[0].message.content or "", nim_client=nim_client)
             if parsed:
@@ -724,13 +811,14 @@ def build_wp_post_from_audit(audit_data: Dict[str, Any], status: str = "draft") 
     dates_str = ", ".join(audit_data.get("sweep_dates", []))
     shi_ugpe = audit_data.get("shi_ugpe", audit_data.get("shi"))
     tti_ugpe = audit_data.get("tti_ugpe", audit_data.get("tti"))
+    tgi_val = audit_data.get("tgi", tti_ugpe)
     delta = audit_data.get("delta")
     verse = (audit_data.get("biblical_tie") or {}).get("verse", "")
     verse_ctx = (audit_data.get("biblical_tie") or {}).get("context", "")
 
     html_content = (
         f"<p><strong>Parallel Era:</strong> {parallel_era} ({dates_str})</p>"
-        f"<p><strong>SHI_UGPE:</strong> {shi_ugpe} | <strong>TTI_UGPE:</strong> {tti_ugpe} | <strong>Delta:</strong> {delta}</p>"
+        f"<p><strong>SHI_UGPE:</strong> {shi_ugpe} | <strong>TTI_UGPE:</strong> {tti_ugpe} | <strong>TGI:</strong> {tgi_val} | <strong>Delta:</strong> {delta}</p>"
         f"<h3>Sweep &amp; Era Reasoning</h3>"
         f"<p>{audit_data.get('era_resolution', '')}</p>"
         f"<p>{audit_data.get('modern_resolution', '')}</p>"
@@ -747,6 +835,7 @@ def build_wp_post_from_audit(audit_data: Dict[str, Any], status: str = "draft") 
         meta={
             "shi_ugpe": shi_ugpe,
             "tti_ugpe": tti_ugpe,
+            "tgi": tgi_val,
             "delta": delta,
             "sweep_dates": dates_str
         }
@@ -755,7 +844,7 @@ def build_wp_post_from_audit(audit_data: Dict[str, Any], status: str = "draft") 
 
 def get_nim_client():
     api_key = os.environ.get("NVIDIA_API_KEY") or os.environ.get("GROQ_API_KEY") or ""
-    timeout_sec = _safe_float(os.getenv("NVIDIA_NIM_TIMEOUT", "22.0"), 22.0)
+    timeout_sec = _safe_float(os.getenv("NVIDIA_NIM_TIMEOUT", "28.0"), 28.0)
     return OpenAI(
         base_url=os.getenv("NVIDIA_NIM_BASE_URL", "https://integrate.api.nvidia.com/v1"),
         api_key=api_key or "missing-key",
@@ -784,15 +873,17 @@ def repair_json_with_codegemma(broken_text: str, nim_client: Optional[OpenAI] = 
     client = nim_client or get_nim_client()
     for model_id in BANDIT_ROUTER.rank_models(JSON_REPAIR_NIM_MODELS):
         try:
-            completion = client.chat.completions.create(
-                model=model_id,
+            completion = _chat_completion_with_guard(
+                client,
+                model_id=model_id,
                 messages=[
                     {"role": "system", "content": "Repair malformed JSON syntax and return strictly valid JSON only."},
                     {"role": "user", "content": broken_text[:4000]}
                 ],
                 temperature=0.0,
                 top_p=0.01,
-                max_tokens=1000
+                max_tokens=1000,
+                json_mode=False
             )
             repaired = re.sub(r"<think>.*?</think>", "", completion.choices[0].message.content or "", flags=re.DOTALL).strip()
             match = re.search(r"\{.*\}", repaired, re.DOTALL)
@@ -859,6 +950,177 @@ def compute_ugpe_spatial_epochs(node_hash: int) -> List[float]:
     return epochs
 
 
+def _sweep_single_bucket_sync(
+    nim_client: OpenAI,
+    node_name: str,
+    bucket_id: str,
+    start_year: int,
+    end_year: int,
+    bottlenecks_count: int,
+    protocols_count: int
+) -> Dict[str, Any]:
+    window_label = f"{start_year} AD - {end_year} AD"
+    prompt = f"""
+    Subject: "{node_name}"
+    Sweep slice: {window_label} (chunking window only — do NOT name this window as the parallel era).
+    Friction count: {bottlenecks_count} | Stabilizer count: {protocols_count}
+
+    Sweep your internal registry for concrete historical specifics, tensions, turning points,
+    and structural shifts relative to "{node_name}" within {window_label}.
+    Identify the recurring structural motif/commonality visible inside this slice.
+
+    Return strictly valid JSON:
+    {{
+      "bucket_id": "{bucket_id}",
+      "window": "{window_label}",
+      "key_events": ["concise event 1", "concise event 2"],
+      "anchor": "primary inflection anchor in {window_label}",
+      "commonality_hint": "recurring structural motif relative to {node_name}"
+    }}
+    """
+    for model_id in BANDIT_ROUTER.rank_models(EPOCH_NIM_MODELS):
+        try:
+            completion = _chat_completion_with_guard(
+                nim_client,
+                model_id=model_id,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": "Extract concrete subject-specific historical facts for one era bucket. Output JSON only."
+                    },
+                    {"role": "user", "content": prompt}
+                ],
+                temperature=0.0,
+                top_p=0.01,
+                max_tokens=600,
+                json_mode=True
+            )
+            parsed = clean_and_parse_json(completion.choices[0].message.content or "", nim_client=nim_client)
+            if isinstance(parsed, dict):
+                BANDIT_ROUTER.record(model_id, 1.0)
+                return {
+                    "bucket_id": bucket_id,
+                    "window": window_label,
+                    "start_year": start_year,
+                    "end_year": end_year,
+                    "model": model_id,
+                    "key_events": parsed.get("key_events") or [],
+                    "anchor": sanitize_prose(str(parsed.get("anchor", ""))),
+                    "commonality_hint": sanitize_prose(str(parsed.get("commonality_hint", "")))
+                }
+        except Exception as err:
+            err_msg = str(err)
+            BANDIT_ROUTER.record(model_id, -1.0, err_text=err_msg)
+            print(f"[WARN] Bucket epoch ({bucket_id} / {model_id}): {err_msg}")
+    return {
+        "bucket_id": bucket_id,
+        "window": window_label,
+        "start_year": start_year,
+        "end_year": end_year,
+        "model": "fallback_bucket",
+        "key_events": [f"Structural progression for {node_name} across {window_label}"],
+        "anchor": f"{end_year} AD inflection",
+        "commonality_hint": "Institutional continuity and friction adaptation"
+    }
+
+
+def run_five_bucket_epoch_sweeps(
+    nim_client: OpenAI,
+    node_name: str,
+    bottlenecks_count: int,
+    protocols_count: int,
+    current_year: int
+) -> Tuple[List[Dict[str, Any]], str]:
+    buckets = get_era_buckets(current_year)
+
+    async def _run_buckets():
+        sem = asyncio.Semaphore(max(1, _EPOCH_CONCURRENCY))
+        loop = asyncio.get_running_loop()
+
+        async def _guarded(b_id, s_yr, e_yr):
+            async with sem:
+                return await loop.run_in_executor(
+                    _EXECUTOR,
+                    lambda: _sweep_single_bucket_sync(
+                        nim_client, node_name, b_id, s_yr, e_yr, bottlenecks_count, protocols_count
+                    )
+                )
+
+        return await asyncio.gather(*[_guarded(b_id, s_yr, e_yr) for b_id, s_yr, e_yr in buckets])
+
+    try:
+        asyncio.get_running_loop()
+        # If already inside an event loop, execute sequentially in-thread
+        bucket_sweeps = [
+            _sweep_single_bucket_sync(nim_client, node_name, b_id, s_yr, e_yr, bottlenecks_count, protocols_count)
+            for b_id, s_yr, e_yr in buckets
+        ]
+    except RuntimeError:
+        bucket_sweeps = asyncio.run(_run_buckets())
+
+    # Cross-bucket synthesis: extract commonality across all 5 buckets as parallel_era
+    bucket_summary = json.dumps(
+        [
+            {
+                "window": b["window"],
+                "anchor": b["anchor"],
+                "commonality_hint": b["commonality_hint"],
+                "key_events": b["key_events"][:2]
+            }
+            for b in bucket_sweeps
+        ],
+        ensure_ascii=True
+    )
+    synth_prompt = f"""
+    Subject: "{node_name}"
+    Below are 5 chronological bucket sweeps (each bucket is only a slicing window, NOT the parallel era):
+    {bucket_summary}
+
+    Identify the recurring structural commonality across ALL 5 buckets and name it as the parallel_era.
+    Do NOT copy a bucket window like "528 AD - 1000 AD" as the parallel_era name.
+    Return strictly valid JSON:
+    {{
+      "parallel_era": "Commonality Title ({SWEEP_START_YEAR} AD - {current_year} AD)",
+      "commonality_summary": "concise explanation of what recurs across all 5 buckets"
+    }}
+    """
+    for model_id in BANDIT_ROUTER.rank_models(EPOCH_NIM_MODELS):
+        try:
+            completion = _chat_completion_with_guard(
+                nim_client,
+                model_id=model_id,
+                messages=[
+                    {"role": "system", "content": "Extract cross-bucket commonality as parallel_era. Output JSON only."},
+                    {"role": "user", "content": synth_prompt}
+                ],
+                temperature=0.0,
+                top_p=0.01,
+                max_tokens=450,
+                json_mode=True
+            )
+            parsed = clean_and_parse_json(completion.choices[0].message.content or "", nim_client=nim_client)
+            raw_era = sanitize_prose(str(parsed.get("parallel_era", "")))
+            if raw_era:
+                BANDIT_ROUTER.record(model_id, 1.0)
+                parallel_era = format_parallel_era_with_dates(
+                    raw_era,
+                    [f"{SWEEP_START_YEAR} AD", f"{current_year} AD"],
+                    current_year
+                )
+                return bucket_sweeps, parallel_era
+        except Exception as err:
+            err_msg = str(err)
+            BANDIT_ROUTER.record(model_id, -1.0, err_text=err_msg)
+            print(f"[WARN] Cross-bucket commonality synthesis ({model_id}): {err_msg}")
+
+    parallel_era = format_parallel_era_with_dates(
+        "Recurring Structural Adaptation & Succession",
+        [f"{SWEEP_START_YEAR} AD", f"{current_year} AD"],
+        current_year
+    )
+    return bucket_sweeps, parallel_era
+
+
 def _fallback_sweep_and_math(node_name, bottlenecks_count, protocols_count, friction_freqs, stabilizer_freqs, s_node):
     with _TRACER.start_as_current_span("sweep.fallback.triggered") as span:
         current_year, current_iso, sweep_label = get_current_sweep_context()
@@ -917,6 +1179,7 @@ def _fallback_sweep_and_math(node_name, bottlenecks_count, protocols_count, fric
 
         shi_ugpe = round(max(0.0, min(100.0, (s_omega / NODES_BASE) * (PHI_EINSTEIN / PHI_NEWTON) * 100.0)), 2)
         tti_ugpe = round(max(0.0, min(100.0, shi_ugpe * (1.0 - min(0.04, drift_tot * (0.08 + cal_step["alpha_eff"]))))), 2)
+        tgi_val = tti_ugpe
         delta_val = round(abs(shi_ugpe - tti_ugpe), 2)
 
         sweep_dates = [f"{y} AD" for y in sweep_years]
@@ -943,6 +1206,7 @@ def _fallback_sweep_and_math(node_name, bottlenecks_count, protocols_count, fric
             "active_year": current_year,
             "sweep_dates": sweep_dates,
             "parallel_era": parallel_era,
+            "bucket_sweeps": [],
             "spatial_epochs": spatial_epochs,
             "spatial_mean": spatial_mean,
             "spatial_spread": spatial_spread,
@@ -965,6 +1229,7 @@ def _fallback_sweep_and_math(node_name, bottlenecks_count, protocols_count, fric
             "humanity_successes": ml_dip["humanity_successes"],
             "shi_ugpe": shi_ugpe,
             "tti_ugpe": tti_ugpe,
+            "tgi": tgi_val,
             "delta": delta_val
         }
 
@@ -984,6 +1249,17 @@ def execute_model_sweep_and_math(
         node_name, bottlenecks_count, protocols_count, friction_freqs, stabilizer_freqs, s_node
     )
 
+    bucket_sweeps, commonality_parallel_era = run_five_bucket_epoch_sweeps(
+        nim_client, node_name, bottlenecks_count, protocols_count, current_year
+    )
+    bucket_context = json.dumps(
+        [
+            {"window": b["window"], "anchor": b["anchor"], "commonality_hint": b["commonality_hint"]}
+            for b in bucket_sweeps
+        ],
+        ensure_ascii=True
+    )
+
     prompt = f"""
     ROLE: UESP 33° PRCE GLOBAL STRATEGIC AUDITOR.
     Run a continuous sweep from {SWEEP_START_YEAR} AD to CURRENT ({current_iso}, year {current_year}) for subject "{node_name}" at node "{node_id}".
@@ -994,11 +1270,15 @@ def execute_model_sweep_and_math(
        SHI = (Global Infrastructure Readiness - Localized Subject Friction) / Systemic Resilience.
     3. TTI CALCULATION (0.0 to 100.0):
        TTI = (Deployment Velocity / Subject Complexity) * Real-Time Alignment.
+    4. TGI CALCULATION (0.0 to 100.0):
+       TGI = TTI unless a distinct target-growth index is derived.
 
+    Use 5-bucket sweep findings (buckets are slicing windows only, NOT the parallel_era): {bucket_context}
+    Cross-bucket commonality candidate: {commonality_parallel_era}
     Use telemetry context Phi_Newton={PHI_NEWTON}, Phi_Einstein={PHI_EINSTEIN}, kappa_Q={KAPPA_Q}, k={K_CONST}, g={G_ACCEL}, D_crit={D_CRIT}.
     Apply quantum clock cycle time dilation ratio 1:6000: {fallback['quantum_time_dilation']} and fractional accumulator state {fallback['calibration']}.
     Incorporate nano-scale Brus metrics {fallback['nanoscale_brus']} and ML-DIP pre-pass {fallback['ml_dip']}.
-    In parallel_era, state the actual date or date range belonging to that parallel era inside parentheses (...).
+    In parallel_era, state the recurring commonality across buckets with its date range inside parentheses (...).
     Never mention demon names, angel names, choruses, QCAD, UGPE, or LDOW in your prose fields.
 
     Inputs:
@@ -1013,7 +1293,7 @@ def execute_model_sweep_and_math(
     {{
       "active_year": int between {SWEEP_START_YEAR} and {current_year},
       "sweep_dates": ["528 AD", "year AD", "year AD", "year AD", "{current_year} AD"],
-      "parallel_era": "Era Title (Start Year AD - End Year AD)",
+      "parallel_era": "Commonality Title (Start Year AD - End Year AD)",
       "temporal_epoch": float,
       "N": float,
       "P": float,
@@ -1028,6 +1308,7 @@ def execute_model_sweep_and_math(
       "Drift_tot": float,
       "shi": float,
       "tti": float,
+      "tgi": float,
       "tti_ugpe": float,
       "shi_ugpe": float,
       "delta": float
@@ -1036,19 +1317,20 @@ def execute_model_sweep_and_math(
 
     for model_name in BANDIT_ROUTER.rank_models(SWEEP_ENGINE_NIM_MODELS):
         try:
-            completion = nim_client.chat.completions.create(
-                model=model_name,
+            completion = _chat_completion_with_guard(
+                nim_client,
+                model_id=model_name,
                 messages=[
                     {
                         "role": "system",
-                        "content": f"Execute a 33° PRCE sweep from {SWEEP_START_YEAR} AD to current ({current_iso}) with 1:6000 quantum clock cycle time dilation. Calculate SHI and TTI directly from the mandate and return valid JSON only."
+                        "content": f"Execute a 33° PRCE sweep from {SWEEP_START_YEAR} AD to current ({current_iso}) with 1:6000 quantum clock cycle time dilation. Calculate SHI, TTI, and TGI directly from the mandate and return valid JSON only."
                     },
                     {"role": "user", "content": prompt}
                 ],
-                response_format={"type": "json_object"},
                 temperature=0.0,
                 top_p=0.01,
-                max_tokens=800
+                max_tokens=900,
+                json_mode=True
             )
             parsed = clean_and_parse_json(completion.choices[0].message.content or "", nim_client=nim_client)
 
@@ -1085,6 +1367,7 @@ def execute_model_sweep_and_math(
             raw_tti = parsed.get("tti_ugpe") if parsed.get("tti_ugpe") is not None else parsed.get("tti")
             shi_ugpe = round(_safe_float(raw_shi, fallback["shi_ugpe"]), 2)
             tti_ugpe = round(_safe_float(raw_tti, fallback["tti_ugpe"]), 2)
+            tgi_val = round(_safe_float(parsed.get("tgi"), tti_ugpe), 2)
             delta_val = round(abs(shi_ugpe - tti_ugpe), 2)
 
             assert delta_val < D_CRIT, f"LDOW Boundary Breach: Delta={delta_val} >= {D_CRIT}"
@@ -1097,8 +1380,8 @@ def execute_model_sweep_and_math(
 
             raw_era = sanitize_prose(str(parsed.get("parallel_era", "")))
             era_paren_match = re.search(r"\(([^)]+)\)", raw_era)
-            era_dates = [era_paren_match.group(1).strip()] if era_paren_match else clean_dates
-            parallel_era = format_parallel_era_with_dates(raw_era, era_dates, current_year)
+            era_dates = [era_paren_match.group(1).strip()] if era_paren_match else [f"{SWEEP_START_YEAR} AD", f"{current_year} AD"]
+            parallel_era = format_parallel_era_with_dates(raw_era or commonality_parallel_era, era_dates, current_year)
 
             BANDIT_ROUTER.record(model_name, 1.0)
             return {
@@ -1109,6 +1392,7 @@ def execute_model_sweep_and_math(
                 "active_year": active_year,
                 "sweep_dates": clean_dates,
                 "parallel_era": parallel_era,
+                "bucket_sweeps": bucket_sweeps,
                 "spatial_epochs": spatial_epochs,
                 "spatial_mean": spatial_mean,
                 "spatial_spread": spatial_spread,
@@ -1131,6 +1415,7 @@ def execute_model_sweep_and_math(
                 "humanity_successes": humanity_successes,
                 "shi_ugpe": shi_ugpe,
                 "tti_ugpe": tti_ugpe,
+                "tgi": tgi_val,
                 "delta": delta_val
             }
         except AssertionError:
@@ -1142,6 +1427,8 @@ def execute_model_sweep_and_math(
             print(f"[WARN] Sweep/math model ({model_name}): {err_msg}")
 
     assert fallback["delta"] < D_CRIT, f"LDOW Boundary Breach: Delta={fallback['delta']} >= {D_CRIT}"
+    fallback["bucket_sweeps"] = bucket_sweeps
+    fallback["parallel_era"] = commonality_parallel_era
     return fallback
 
 
@@ -1171,6 +1458,7 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
 
     shi_ugpe = state["shi_ugpe"]
     tti_ugpe = state["tti_ugpe"]
+    tgi_val = state.get("tgi", tti_ugpe)
     delta = state["delta"]
     dates_str = ", ".join(state["sweep_dates"])
     era_header = f"{state['parallel_era']} ({state['sweep_range']})"
@@ -1187,7 +1475,7 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
     )
     modern_res = (
         f"For {node_name} across {dates_str} up to {state['active_year']} AD, the sweep yields TTI_UGPE {tti_ugpe}, "
-        f"SHI_UGPE {shi_ugpe}, and a Delta of {delta} within the {D_CRIT} guardrail."
+        f"TGI {tgi_val}, SHI_UGPE {shi_ugpe}, and a Delta of {delta} within the {D_CRIT} guardrail."
     )
 
     return {
@@ -1197,6 +1485,7 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
         "sweep_range": state["sweep_range"],
         "sweep_dates": state["sweep_dates"],
         "parallel_era": state["parallel_era"],
+        "bucket_sweeps": state.get("bucket_sweeps", []),
         "current_timestamp": state["current_timestamp"],
         "spatial_epochs": state["spatial_epochs"],
         "temporal_epoch": state["temporal_epoch"],
@@ -1228,6 +1517,7 @@ def execute_chronos_timeline_sweep(node_name, bottlenecks_count, protocols_count
         },
         "modern_uesp": {
             "tti_ugpe": tti_ugpe,
+            "tgi": tgi_val,
             "shi_ugpe": shi_ugpe,
             "delta": delta
         }
@@ -1239,24 +1529,26 @@ def run_epoch_analysis(nim_client, node, calculated_metrics, rag_index: Optional
     npftbc = calculated_metrics["sweep_npftbc"]
     dates_str = ", ".join(calculated_metrics["sweep_dates"])
     ephemeral_ctx = rag_index.retrieve("pattern occurrences humanity success odds dates quantum clock", top_k=3) if rag_index else ""
+    bucket_notes = json.dumps(calculated_metrics.get("bucket_sweeps", [])[:5], ensure_ascii=True)
 
     prompt = f"""
     Subject: "{node}"
     Sweep range: {calculated_metrics['sweep_range']}
     Sweep dates: {dates_str}
     Active sweep year: {calculated_metrics['era_year']} AD
-    Parallel era: {calculated_metrics['parallel_era']}
+    Parallel era (commonality across 5 buckets): {calculated_metrics['parallel_era']}
+    5-bucket slices: {bucket_notes}
     Time dilation ratio: 1:6000 quantum clock cycles ({calculated_metrics.get('quantum_time_dilation', {}).get('quantum_clock_cycles', 0)} cycles)
     Baseline sweep counts: pattern_occurrences={npftbc.get('pattern_occurrences', 1)}, humanity_successes={npftbc.get('humanity_successes', 1)}
     Ephemeral RAG context: {ephemeral_ctx}
-    Calculated indices: TTI_UGPE={modern['tti_ugpe']}, SHI_UGPE={modern['shi_ugpe']}, Delta={modern['delta']}
+    Calculated indices: TTI_UGPE={modern['tti_ugpe']}, TGI={modern.get('tgi', modern['tti_ugpe'])}, SHI_UGPE={modern['shi_ugpe']}, Delta={modern['delta']}
 
     In "era_resolution", explicitly break down:
     1) How many times this pattern was found across the {calculated_metrics['sweep_range']} sweep.
     2) How many times humanity succeeded against that pattern across those occurrences.
     3) The odds for a better summative resolution for {node} given TTI_UGPE={modern['tti_ugpe']}, SHI_UGPE={modern['shi_ugpe']}, and Delta={modern['delta']}.
 
-    Write two clear, concise paragraphs grounded in the sweep dates, parallel era, and TTI_UGPE/SHI_UGPE/Delta balance.
+    Write two clear, concise paragraphs grounded in the sweep dates, parallel era commonality, and TTI_UGPE/SHI_UGPE/Delta balance.
     Do NOT dump raw formula parameters (no N=..., P=..., F=..., T=..., B=..., C=...).
     Do NOT use demon names, angel names, choruses, QCAD, UGPE, or LDOW.
 
@@ -1269,16 +1561,17 @@ def run_epoch_analysis(nim_client, node, calculated_metrics, rag_index: Optional
 
     for model_id in BANDIT_ROUTER.rank_models(EPOCH_NIM_MODELS):
         try:
-            completion = nim_client.chat.completions.create(
-                model=model_id,
+            completion = _chat_completion_with_guard(
+                nim_client,
+                model_id=model_id,
                 messages=[
                     {"role": "system", "content": "Write focused sweep and parallel-era analysis referencing concrete dates and index meaning. Never dump raw variable lists or demon/angel names. Output JSON only."},
                     {"role": "user", "content": prompt}
                 ],
-                response_format={"type": "json_object"},
                 temperature=0.0,
                 top_p=0.01,
-                max_tokens=850
+                max_tokens=850,
+                json_mode=True
             )
             parsed = clean_and_parse_json(completion.choices[0].message.content or "", nim_client=nim_client)
             if parsed:
@@ -1301,9 +1594,9 @@ def query_rag_instance(nim_client, model_name, lens_name, lens_directive, node, 
     Sweep range: {calculated_metrics['sweep_range']}
     Sweep dates: {dates_str}
     Active sweep year: {calculated_metrics['era_year']} AD
-    Parallel era: {calculated_metrics['parallel_era']}
+    Parallel era (commonality): {calculated_metrics['parallel_era']}
     Lens: {lens_name} — {lens_directive}
-    Indices: TTI_UGPE={modern['tti_ugpe']}, SHI_UGPE={modern['shi_ugpe']}, Delta={modern['delta']}
+    Indices: TTI_UGPE={modern['tti_ugpe']}, TGI={modern.get('tgi', modern['tti_ugpe'])}, SHI_UGPE={modern['shi_ugpe']}, Delta={modern['delta']}
 
     Do NOT dump raw variable lists (no N=..., P=..., F=..., T=..., B=..., C=...).
     Do NOT mention demon names, angel names, choruses, QCAD, UGPE, or LDOW.
@@ -1313,16 +1606,17 @@ def query_rag_instance(nim_client, model_name, lens_name, lens_directive, node, 
       "protocol": "clear action steps for {node} tied to the sweep dates and TTI_UGPE/SHI_UGPE/Delta"
     }}
     """
-    completion = nim_client.chat.completions.create(
-        model=model_name,
+    completion = _chat_completion_with_guard(
+        nim_client,
+        model_id=model_name,
         messages=[
             {"role": "system", "content": "Focus on sweep dates, parallel era, and actionable reasoning. Never dump raw variable formulas or demon/angel names. Output JSON only."},
             {"role": "user", "content": prompt}
         ],
-        response_format={"type": "json_object"},
         temperature=0.0,
         top_p=0.01,
-        max_tokens=900
+        max_tokens=900,
+        json_mode=True
     )
     return clean_and_parse_json(completion.choices[0].message.content or "", nim_client=nim_client)
 
@@ -1338,8 +1632,8 @@ def run_end_user_narratives(nim_client, node, calculated_metrics, rag_index: Opt
     Sweep range: {calculated_metrics['sweep_range']}
     Sweep dates: {dates_str}
     Active sweep year: {calculated_metrics['era_year']} AD
-    Parallel era: {calculated_metrics['parallel_era']}
-    Indices: TTI_UGPE={modern['tti_ugpe']}, SHI_UGPE={modern['shi_ugpe']}, Delta={modern['delta']}
+    Parallel era (commonality): {calculated_metrics['parallel_era']}
+    Indices: TTI_UGPE={modern['tti_ugpe']}, TGI={modern.get('tgi', modern['tti_ugpe'])}, SHI_UGPE={modern['shi_ugpe']}, Delta={modern['delta']}
 
     Write three concise, non-repetitive paragraphs focused on sweep dates, parallel era, and practical steps for {node}.
     Do NOT dump raw formula parameters (no N=..., P=..., F=..., T=..., B=..., C=...) or mention demon/angel names, QCAD, UGPE, or LDOW.
@@ -1354,16 +1648,17 @@ def run_end_user_narratives(nim_client, node, calculated_metrics, rag_index: Opt
 
     for model_id in BANDIT_ROUTER.rank_models(NARRATIVE_NIM_MODELS):
         try:
-            completion = nim_client.chat.completions.create(
-                model=model_id,
+            completion = _chat_completion_with_guard(
+                nim_client,
+                model_id=model_id,
                 messages=[
                     {"role": "system", "content": "Write three clear paragraphs focused on sweep dates, parallel era, and practical execution. Never dump raw variable formulas or demon/angel names. Output JSON only."},
                     {"role": "user", "content": prompt}
                 ],
-                response_format={"type": "json_object"},
                 temperature=0.0,
                 top_p=0.01,
-                max_tokens=900
+                max_tokens=900,
+                json_mode=True
             )
             parsed = clean_and_parse_json(completion.choices[0].message.content or "", nim_client=nim_client)
             if parsed:
@@ -1416,8 +1711,9 @@ def select_dynamic_prophetic_anchor(nim_client, node_name, calculated_metrics, e
 
     for model_id in BANDIT_ROUTER.rank_models(SCRIPTURE_NIM_MODELS):
         try:
-            completion = nim_client.chat.completions.create(
-                model=model_id,
+            completion = _chat_completion_with_guard(
+                nim_client,
+                model_id=model_id,
                 messages=[
                     {
                         "role": "system",
@@ -1425,10 +1721,10 @@ def select_dynamic_prophetic_anchor(nim_client, node_name, calculated_metrics, e
                     },
                     {"role": "user", "content": prompt}
                 ],
-                response_format={"type": "json_object"},
                 temperature=0.0,
                 top_p=0.01,
-                max_tokens=450
+                max_tokens=450,
+                json_mode=True
             )
             parsed = clean_and_parse_json(completion.choices[0].message.content or "", nim_client=nim_client)
             ref = sanitize_prose(str(parsed.get("reference", "")))
@@ -1447,7 +1743,21 @@ def select_dynamic_prophetic_anchor(nim_client, node_name, calculated_metrics, e
             BANDIT_ROUTER.record(model_id, -1.0, err_text=err_msg)
             print(f"[WARN] Scripture NIM model ({model_id}): {err_msg}")
 
-    raise RuntimeError("All NIM models failed to generate a dynamic scripture selection.")
+    # Deterministic non-fatal fallback so the audit still completes
+    fallback_verses = [
+        ("Psalm 90:1-2", "Lord, thou hast been our dwelling place in all generations."),
+        ("Proverbs 27:17", "Iron sharpeneth iron; so a man sharpeneth the countenance of his friend."),
+        ("Ecclesiastes 3:1", "To every thing there is a season, and a time to every purpose under the heaven."),
+        ("Isaiah 43:18-19", "Remember ye not the former things, neither consider the things of old."),
+    ]
+    node_hash = int(hashlib.sha256(node_name.encode("utf-8")).hexdigest(), 16)
+    ref, txt = fallback_verses[node_hash % len(fallback_verses)]
+    return {
+        "reference": ref,
+        "text": txt,
+        "justification": f"Deterministic anchor for {node_name} across {calculated_metrics['parallel_era']}.",
+        "source_model": "deterministic_fallback"
+    }
 
 
 def synthesize_detailed_report(nim_client, node, session_id, calculated_metrics, epoch_data, rag_results, narratives):
@@ -1491,7 +1801,7 @@ def synthesize_detailed_report(nim_client, node, session_id, calculated_metrics,
     cleaned_protocol = sanitize_prose(raw_protocol)
     protocol_intro = (
         f"Action plan for {node} across {calculated_metrics['sweep_range']} ({dates_str}; active year {calculated_metrics['era_year']} AD) "
-        f"with TTI_UGPE {modern['tti_ugpe']}, SHI_UGPE {modern['shi_ugpe']}, and Delta {modern['delta']}."
+        f"with TTI_UGPE {modern['tti_ugpe']}, TGI {modern.get('tgi', modern['tti_ugpe'])}, SHI_UGPE {modern['shi_ugpe']}, and Delta {modern['delta']}."
     )
     final_protocol = cleaned_protocol or protocol_intro
     if extra_paragraphs:
@@ -1508,10 +1818,12 @@ def synthesize_detailed_report(nim_client, node, session_id, calculated_metrics,
         "tti_ugpe": modern["tti_ugpe"],
         "shi_ugpe": modern["shi_ugpe"],
         "tti": modern["tti_ugpe"],
+        "tgi": modern.get("tgi", modern["tti_ugpe"]),
         "shi": modern["shi_ugpe"],
         "delta": modern["delta"],
         "sweep_dates": calculated_metrics["sweep_dates"],
         "parallel_era": parallel_era,
+        "bucket_sweeps": calculated_metrics.get("bucket_sweeps", []),
         "sweep_npftbc": npftbc,
         "calibration": calculated_metrics.get("calibration", {}),
         "quantum_time_dilation": calculated_metrics.get("quantum_time_dilation", {}),
@@ -1549,44 +1861,49 @@ async def _run_pipeline_async(node, session_id, bottlenecks_count, protocols_cou
         )
 
         ephemeral_rag = EphemeralGemmaRAGIndex.from_sweep_state(node, calculated_metrics)
+        sem = asyncio.Semaphore(max(1, _EPOCH_CONCURRENCY))
 
         try:
-            epoch_future = loop.run_in_executor(
-                _EXECUTOR,
-                lambda: run_epoch_analysis(nim_client, node, calculated_metrics, rag_index=ephemeral_rag)
+            async def _throttled(fn):
+                async with sem:
+                    return await loop.run_in_executor(_EXECUTOR, fn)
+
+            epoch_task = asyncio.create_task(
+                _throttled(lambda: run_epoch_analysis(nim_client, node, calculated_metrics, rag_index=ephemeral_rag))
             )
             ranked_narrative_models = BANDIT_ROUTER.rank_models(NARRATIVE_NIM_MODELS)
-            rag_futures = [
-                loop.run_in_executor(
-                    _EXECUTOR,
-                    lambda m=ranked_narrative_models[idx % len(ranked_narrative_models)], l=lens_name, d=lens_directive: query_rag_instance(
-                        nim_client, m, l, d, node, calculated_metrics, rag_index=ephemeral_rag
+            rag_tasks = [
+                asyncio.create_task(
+                    _throttled(
+                        lambda m=ranked_narrative_models[idx % len(ranked_narrative_models)], l=lens_name, d=lens_directive: query_rag_instance(
+                            nim_client, m, l, d, node, calculated_metrics, rag_index=ephemeral_rag
+                        )
                     )
                 )
                 for idx, (lens_name, lens_directive) in enumerate(RAG_LENSES)
             ]
-            ephemeral_gemma_instances = [
-                loop.run_in_executor(
-                    _EXECUTOR,
-                    lambda inst_id=f"gemma_ephemeral_{i + 1}", d=lens_directive: run_ephemeral_gemma_rag(
-                        nim_client,
-                        ephemeral_rag,
-                        inst_id,
-                        d,
-                        node,
-                        calculated_metrics
+            ephemeral_gemma_tasks = [
+                asyncio.create_task(
+                    _throttled(
+                        lambda inst_id=f"gemma_ephemeral_{i + 1}", d=lens_directive: run_ephemeral_gemma_rag(
+                            nim_client,
+                            ephemeral_rag,
+                            inst_id,
+                            d,
+                            node,
+                            calculated_metrics
+                        )
                     )
                 )
                 for i, (_, lens_directive) in enumerate(RAG_LENSES)
             ]
-            narrative_future = loop.run_in_executor(
-                _EXECUTOR,
-                lambda: run_end_user_narratives(nim_client, node, calculated_metrics, rag_index=ephemeral_rag)
+            narrative_task = asyncio.create_task(
+                _throttled(lambda: run_end_user_narratives(nim_client, node, calculated_metrics, rag_index=ephemeral_rag))
             )
 
-            epoch_data = await epoch_future
-            raw_rag = await asyncio.gather(*rag_futures, return_exceptions=True)
-            raw_ephemeral = await asyncio.gather(*ephemeral_gemma_instances, return_exceptions=True)
+            epoch_data = await epoch_task
+            raw_rag = await asyncio.gather(*rag_tasks, return_exceptions=True)
+            raw_ephemeral = await asyncio.gather(*ephemeral_gemma_tasks, return_exceptions=True)
 
             rag_results = []
             for idx, item in enumerate(raw_rag):
@@ -1601,7 +1918,7 @@ async def _run_pipeline_async(node, session_id, bottlenecks_count, protocols_cou
                 elif item:
                     rag_results.append(item)
 
-            raw_narratives = await narrative_future
+            raw_narratives = await narrative_task
             narratives = raw_narratives if isinstance(raw_narratives, list) else []
         finally:
             ephemeral_rag.clear()
