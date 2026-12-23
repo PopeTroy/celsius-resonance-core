@@ -1,0 +1,163 @@
+{
+  "node": "South Africa ",
+  "tti_ugpe": 83.04,
+  "shi_ugpe": 85.3,
+  "tti": 83.04,
+  "tgi": 83.04,
+  "shi": 85.3,
+  "delta": 2.26,
+  "sweep_dates": [
+    "528 AD",
+    "861 AD",
+    "1369 AD",
+    "1741 AD",
+    "2026 AD"
+  ],
+  "parallel_era": "Institutional Continuity and Friction Adaptation (528 AD - 2026 AD)",
+  "bucket_sweeps": [
+    {
+      "bucket_id": "bucket_1",
+      "window": "528 AD - 1000 AD",
+      "start_year": 528,
+      "end_year": 1000,
+      "model": "fallback_bucket",
+      "key_events": [
+        "Structural progression for South Africa  across 528 AD - 1000 AD"
+      ],
+      "anchor": "1000 AD inflection",
+      "commonality_hint": "Institutional continuity and friction adaptation"
+    },
+    {
+      "bucket_id": "bucket_2",
+      "window": "1000 AD - 1500 AD",
+      "start_year": 1000,
+      "end_year": 1500,
+      "model": "fallback_bucket",
+      "key_events": [
+        "Structural progression for South Africa  across 1000 AD - 1500 AD"
+      ],
+      "anchor": "1500 AD inflection",
+      "commonality_hint": "Institutional continuity and friction adaptation"
+    },
+    {
+      "bucket_id": "bucket_3",
+      "window": "1500 AD - 1800 AD",
+      "start_year": 1500,
+      "end_year": 1800,
+      "model": "fallback_bucket",
+      "key_events": [
+        "Structural progression for South Africa  across 1500 AD - 1800 AD"
+      ],
+      "anchor": "1800 AD inflection",
+      "commonality_hint": "Institutional continuity and friction adaptation"
+    },
+    {
+      "bucket_id": "bucket_4",
+      "window": "1800 AD - 1950 AD",
+      "start_year": 1800,
+      "end_year": 1950,
+      "model": "fallback_bucket",
+      "key_events": [
+        "Structural progression for South Africa  across 1800 AD - 1950 AD"
+      ],
+      "anchor": "1950 AD inflection",
+      "commonality_hint": "Institutional continuity and friction adaptation"
+    },
+    {
+      "bucket_id": "bucket_5",
+      "window": "1950 AD - 2026 AD",
+      "start_year": 1950,
+      "end_year": 2026,
+      "model": "fallback_bucket",
+      "key_events": [
+        "Structural progression for South Africa  across 1950 AD - 2026 AD"
+      ],
+      "anchor": "2026 AD inflection",
+      "commonality_hint": "Institutional continuity and friction adaptation"
+    }
+  ],
+  "sweep_npftbc": {
+    "N": 108166.58,
+    "N_base": 144000.0,
+    "P": 18.2293,
+    "F": 1868.79,
+    "T": 47.1956,
+    "B": 10.3103,
+    "C": 1192.4138,
+    "S_Omega": 106174.54,
+    "Drift_tot": 0.3133,
+    "timeline_occupations_count": 7,
+    "pattern_occurrences": 10,
+    "humanity_successes": 9
+  },
+  "calibration": {
+    "epoch_accumulator": 106.15066,
+    "whole_epochs_stepped": 106,
+    "fractional_remainder": 0.15066041,
+    "tick_increment": 11.785374,
+    "alpha_eff": 0.004704
+  },
+  "quantum_time_dilation": {
+    "ratio_label": "1:6000",
+    "dilation_factor": 0.00016666666666666666,
+    "clock_scale": 6000.0,
+    "reference_sweep_years": 1498,
+    "dilated_quantum_years": 0.249667,
+    "reference_cycles": 2157120,
+    "quantum_clock_cycles": 359.52,
+    "phase_offset": 0.00016427
+  },
+  "nanoscale_brus": {
+    "radii_nm": [
+      2.0,
+      3.75,
+      5.25,
+      5.75,
+      7.75
+    ],
+    "brus_delta_eg_ev": [
+      0.8231,
+      0.207,
+      0.0937,
+      0.0749,
+      0.0339
+    ],
+    "mean_radius_nm": 4.9,
+    "mean_brus_ev": 0.2465,
+    "brus_spread_ev": 0.7892,
+    "dielectric_eps_r": 11.8,
+    "nano_coherence": 0.8583
+  },
+  "ml_dip": {
+    "dip_attenuation": 0.5413,
+    "drift_ml_dip": 0.3133,
+    "s_omega_ml_dip": 106174.54,
+    "pattern_hits": 10,
+    "humanity_successes": 9
+  },
+  "decision_gate": {
+    "model": "pplx-decider-v1.3",
+    "answers": {
+      "safe_to_run": {
+        "type": "noul",
+        "noul": 0.5
+      }
+    },
+    "usage": {
+      "input_tokens": 165,
+      "output_tokens": 1
+    }
+  },
+  "flux_visual": null,
+  "table_cv": null,
+  "historical_parallel": "Institutional Continuity and Friction Adaptation (528 AD - 2026 AD)",
+  "era_resolution": "Tracing 528 AD, 861 AD, 1369 AD, 1741 AD, 2026 AD across Sweep 528 AD - 2026 AD within Institutional Continuity and Friction Adaptation (528 AD - 2026 AD) at 1:6000 quantum clock time dilation (359.52 quantum cycles) shows this pattern appeared 10 times with 9 humanity successes (90.0%), shaping conditions for South Africa .",
+  "modern_resolution": "For South Africa  across 528 AD, 861 AD, 1369 AD, 1741 AD, 2026 AD up to 2026 AD, the sweep yields TTI_UGPE 83.04, TGI 83.04, SHI_UGPE 85.3, and a Delta of 2.26 within the 6.66 guardrail.",
+  "biblical_tie": {
+    "verse": "Psalm 90:1-2",
+    "context": "Psalm 90:1-2: \"Lord, thou hast been our dwelling place in all generations.\" \u2014 Deterministic anchor for South Africa across Institutional Continuity and Friction Adaptation (528 AD - 2026 AD). [South Africa, Institutional Continuity and Friction Adaptation (528 AD - 2026 AD), sweep dates 528 AD, 861 AD, 1369 AD, 1741 AD, 2026 AD, year 2026 AD]."
+  },
+  "protocol": "Action plan for South Africa  across Sweep 528 AD - 2026 AD (528 AD, 861 AD, 1369 AD, 1741 AD, 2026 AD; active year 2026 AD) with TTI_UGPE 83.04, TGI 83.04, SHI_UGPE 85.3, and Delta 2.26.",
+  "session_id": "UESP_1798023435495",
+  "timestamp": "2026-12-23 11:22:58"
+}
