@@ -1,6 +1,9 @@
 import os
 import json
 import datetime
+import subprocess
+import sys
+from pathlib import Path
 from openai import OpenAI
 
 # NVIDIA NIM Microservices client & 33° Nemotron endpoints
@@ -48,6 +51,31 @@ def _nemotron_33_audit(prompt: str, system_msg: str) -> dict | None:
     return None
 
 
+def _spawn_background_controllers(session_id: str) -> None:
+    base_dir = Path(__file__).resolve().parent
+    env = os.environ.copy()
+    env["SESSION_ID"] = session_id
+    env["UESP_SKIP_SCAN"] = "1"
+    env["EQUILIBRIUM_INTERVAL_S"] = "0"
+
+    popen_kwargs = {
+        "cwd": str(base_dir),
+        "env": env,
+        "stdin": subprocess.DEVNULL,
+        "stdout": subprocess.DEVNULL,
+        "stderr": subprocess.DEVNULL,
+    }
+    if os.name == "nt":
+        popen_kwargs["creationflags"] = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        popen_kwargs["start_new_session"] = True
+
+    for script_name in ("equilibrium_controller.py", "drift_controller.py"):
+        script_path = base_dir / script_name
+        if script_path.exists():
+            subprocess.Popen([sys.executable, str(script_path)], **popen_kwargs)
+
+
 def execute_scan():
     node = os.getenv("TARGET_NODE", "Global Infrastructure")
     session_id = os.getenv("SESSION_ID", "manual_test")
@@ -63,9 +91,9 @@ def execute_scan():
     1. Calculate Technical Integrity (TTI) and Systemic Health (SHI) as dynamic floats based on {node}'s current global status.
     2. Compute the Differential Delta between TTI and SHI.
     3. Identify a precise historical event/era (586 AD - 1990 AD) that mirrors the systemic friction of {node}.
-    4. Contrast the 'Era Resolution' (how it was handled then) with a 'Modern UESP Resolution' (the advanced technical/prophetic solution).
+    4. Contrast the 'Era Resolution' (how it was handled then) with a 'Modern UESP Resolution' (the advanced technical/prophetic solution) with PHD reasoning and paragraphs.
     5. Select a Biblical Scripture that resonates specifically with this specific systemic state.
-    6. Formulate a final UESP Protocol summary.
+    6. Formulate a final UESP Protocol summary use PHD quality reasoning and paragraphs.
 
     OUTPUT JSON ONLY (Strict Schema):
     {{
@@ -108,6 +136,9 @@ def execute_scan():
         json.dump(data, f)
     with open("data/resonance_output.json", "w") as f:
         json.dump(data, f)
+
+    _spawn_background_controllers(session_id)
+
 
 if __name__ == "__main__":
     execute_scan()
