@@ -92,8 +92,9 @@ def execute_scan():
     2. Compute the Differential Delta between TTI and SHI.
     3. Identify a precise historical event/era (586 AD - 1990 AD) that mirrors the systemic friction of {node}.
     4. Contrast the 'Era Resolution' (how it was handled then) with a 'Modern UESP Resolution' (the advanced technical/prophetic solution) with PHD reasoning and paragraphs.
-    5. Select a Biblical Scripture that resonates specifically with this specific systemic state.
+    5. Select a Biblical Scripture that resonates specifically with this specific systemic state from genesis to revelation.
     6. Formulate a final UESP Protocol summary use PHD quality reasoning and paragraphs.
+    7. Be eloquent and professional, parse into paragraphs and explain in detail.
 
     OUTPUT JSON ONLY (Strict Schema):
     {{
