@@ -88,14 +88,13 @@ def execute_scan():
     TIMELINE: 586 AD - 2026
 
     CORE INSTRUCTIONS:
-    1. Calculate Technical Integrity (TTI) and Systemic Health (SHI) as dynamic floats based on {node}'s current global status.
-    2. Compute the Differential Delta between TTI and SHI.
-    3. Identify a precise historical event/era (586 AD - 1990 AD) that mirrors the systemic friction of {node}.
-    4. Contrast the 'Era Resolution' (how it was handled then) with a 'Modern UESP Resolution' (how to do it better today, then use the old resolution to predict a future state based) with PHD reasoning and paragraphs.
-    5. Select a Biblical Scripture that resonates specifically with this specific systemic state from genesis 1 to revelation 22 sweep the entire bible and use the most relevant to the node as possible.
-    6. Formulate a final UESP Protocol summary use PHD quality reasoning and use multiple paragraphs comparing 'Era Resolution' to 'Modern Resolution'.
-    7. Be eloquent and professional, parse into paragraphs and explain in detail the how the what the why (Use PHD quality).
-    8. show 1 other similar timeline to the parallel era, below the historical event/era as supplementary era in new paragraph. describe the connection, you are the PHD archeologist
+    1. Calculate Technical Integrity (TTI) and Systemic Health (SHI) as dynamic floats (0.00 to 1.00 scale) based on {node}'s current global status.
+    2. Compute the Differential Delta between TTI and SHI (abs(TTI - SHI)).
+    3. Identify ONE precise historical event/era (586 AD - 1990 AD) that mirrors the systemic friction of {node} as "parallel_era".
+    4. Provide ONE supplementary similar timeline (586 AD - 1990 AD) below the parallel era as "supplementary_era", and write a dedicated PhD archaeologist paragraph in "supplementary_connection" explaining the structural link and shared bottleneck friction points.
+    5. Contrast the 'Era Resolution' (two eloquent PhD paragraphs: how it was handled then + its lingering legacy) with a 'Modern UESP Resolution' (two eloquent PhD paragraphs: how to resolve it step by step today using the bottleneck friction points of both the parallel era and supplementary era + a forecast derived from the old resolution).
+    6. Sweep the entire Bible from Genesis 1 to Revelation 22 and select the single most relevant Scripture in "biblical_tie" with PhD-grade systemic interpretation.
+    7. Formulate a final UESP Protocol in "protocol_summary" and 4 numbered "protocol_steps" that give a step-by-step resolution plan grounded in the parallel era and supplementary era friction points.
 
     OUTPUT JSON ONLY (Strict Schema):
     {{
