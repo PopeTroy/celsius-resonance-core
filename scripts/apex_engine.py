@@ -91,11 +91,11 @@ def execute_scan():
     1. Calculate Technical Integrity (TTI) and Systemic Health (SHI) as dynamic floats based on {node}'s current global status.
     2. Compute the Differential Delta between TTI and SHI.
     3. Identify a precise historical event/era (586 AD - 1990 AD) that mirrors the systemic friction of {node}.
-    4. Contrast the 'Era Resolution' (how it was handled then) with a 'Modern UESP Resolution' (the advanced technical/prophetic solution) with PHD reasoning and paragraphs.
+    4. Contrast the 'Era Resolution' (how it was handled then) with a 'Modern UESP Resolution' (how to do it better today, then use the old resolution to predict a future state based) with PHD reasoning and paragraphs.
     5. Select a Biblical Scripture that resonates specifically with this specific systemic state from genesis 1 to revelation 22 sweep the entire bible and use the most relevant to the node as possible.
-    6. Formulate a final UESP Protocol summary use PHD quality reasoning and paragraphs.
-    7. Be eloquent and professional, parse into paragraphs and explain in detail (Use PHD quality).
-    8. show 10 other similar timelines to the parallel era.
+    6. Formulate a final UESP Protocol summary use PHD quality reasoning and paragraphs comparing 'Era Resolution' to 'Modern Resolution'.
+    7. Be eloquent and professional, parse into paragraphs and explain in detail the how the what the why (Use PHD quality).
+    8. show 1 other similar timeline to the parallel era, below the parallel era as supplementary era. describe the connection, you are the PHD archeologist
 
     OUTPUT JSON ONLY (Strict Schema):
     {{
