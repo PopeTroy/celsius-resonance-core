@@ -95,7 +95,7 @@ def execute_scan():
     5. Select a Biblical Scripture that resonates specifically with this specific systemic state from genesis 1 to revelation 22 sweep the entire bible and use the most relevant to the node as possible.
     6. Formulate a final UESP Protocol summary use PHD quality reasoning and paragraphs comparing 'Era Resolution' to 'Modern Resolution'.
     7. Be eloquent and professional, parse into paragraphs and explain in detail the how the what the why (Use PHD quality).
-    8. show 1 other similar timeline to the parallel era, below the parallel era as supplementary era. describe the connection, you are the PHD archeologist
+    8. show 1 other similar timeline to the parallel era, below the historical event error era as supplementary era. describe the connection, you are the PHD archeologist
 
     OUTPUT JSON ONLY (Strict Schema):
     {{
