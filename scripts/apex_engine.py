@@ -93,9 +93,9 @@ def execute_scan():
     3. Identify a precise historical event/era (586 AD - 1990 AD) that mirrors the systemic friction of {node}.
     4. Contrast the 'Era Resolution' (how it was handled then) with a 'Modern UESP Resolution' (how to do it better today, then use the old resolution to predict a future state based) with PHD reasoning and paragraphs.
     5. Select a Biblical Scripture that resonates specifically with this specific systemic state from genesis 1 to revelation 22 sweep the entire bible and use the most relevant to the node as possible.
-    6. Formulate a final UESP Protocol summary use PHD quality reasoning and paragraphs comparing 'Era Resolution' to 'Modern Resolution'.
+    6. Formulate a final UESP Protocol summary use PHD quality reasoning and use multiple paragraphs comparing 'Era Resolution' to 'Modern Resolution'.
     7. Be eloquent and professional, parse into paragraphs and explain in detail the how the what the why (Use PHD quality).
-    8. show 1 other similar timeline to the parallel era, below the historical event error era as supplementary era. describe the connection, you are the PHD archeologist
+    8. show 1 other similar timeline to the parallel era, below the historical event/era as supplementary era in new paragraph. describe the connection, you are the PHD archeologist
 
     OUTPUT JSON ONLY (Strict Schema):
     {{
